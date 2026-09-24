@@ -354,6 +354,22 @@ const SHIPPED_SAMPLES: Samples = &[
         "notify_sent",
         Some("INSERT INTO notify_sent (user_id, project_id, last_sent_at) VALUES (7, 1, 5)"),
     ),
+    (
+        "email_codes",
+        Some(
+            "INSERT INTO email_codes (verification_id, project_id, email_mac, code_mac,
+                 attempts, expires_at)
+             VALUES (zeroblob(16), 1, zeroblob(32), zeroblob(32), 2, 9)",
+        ),
+    ),
+    (
+        "report_contacts",
+        Some("INSERT INTO report_contacts (report_id, email) VALUES (1, 'r@example.org')"),
+    ),
+    (
+        "contact_tokens",
+        Some("INSERT INTO contact_tokens (token_hash, report_id) VALUES (zeroblob(32), 1)"),
+    ),
 ];
 
 /// Migrates a new database to each version k, inserts a sample row into every table,

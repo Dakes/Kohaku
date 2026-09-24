@@ -99,6 +99,9 @@ impl BodyClass {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Multipart {
     Rejected,
+    /// Accepted and never parsed: one-click unsubscribe, whose senders post either
+    /// encoding (reporter-verification: Unsubscribe).
+    Ignored,
 }
 
 /// Whether a request with neither `Origin` nor `Sec-Fetch-Site` may pass the origin
@@ -839,6 +842,39 @@ fn admin_routes() -> Vec<Route> {
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/erase-contact"),
+            example: "/admin/p/demo/r/1/erase-contact".to_owned(),
+            methods: post(reports::erase_contact),
+            access: Access::Project(Cap::ProjectAdmin),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        // RFC 8058 senders post with neither Origin nor Sec-Fetch-Site, either encoding;
+        // the path's token is the whole request. The POST takes its own `read` token.
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/unsubscribe/{token}"),
+            example: "/unsubscribe/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".to_owned(),
+            methods: get(crate::reports::verification::unsubscribe_form)
+                .post(crate::reports::verification::unsubscribe),
+            access: Access::Public,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Ignored,
+            headerless: Headerless::Exempt,
+            cors: Cors::None,
+            rate: &[RateClass::Read],
+            errors: ErrorFormat::Html,
+        },
         // Unknown admin paths answer like known ones until signed in, then 404. A
         // catch-all never matches an empty rest, so `/admin/` has its own entry.
         Route {
@@ -916,7 +952,7 @@ struct Public {
 /// The public project routes: lists and report pages, the report form, and the JSON
 /// API (report-submission; moderation; change report-submission D6, moderation D6).
 fn submission_routes() -> Vec<Route> {
-    use crate::reports::{pages, submit};
+    use crate::reports::{pages, submit, verification};
     let routes = [
         Public {
             path: "/",
@@ -996,8 +1032,54 @@ fn submission_routes() -> Vec<Route> {
             rate: &[RateClass::Read],
         },
     ];
+    let verification_routes = [
+        Public {
+            path: "/verify/send",
+            main: "/p/{slug}/verify/send",
+            example: "/verify/send",
+            methods: || post(verification::send_form),
+            page: true,
+            cache: CacheClass::NoStore,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Otp],
+        },
+        Public {
+            path: "/verify/check",
+            main: "/p/{slug}/verify/check",
+            example: "/verify/check",
+            methods: || post(verification::check_form),
+            page: true,
+            cache: CacheClass::NoStore,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Otp],
+        },
+        Public {
+            path: "/api/v1/otp/send",
+            main: "/p/{slug}/api/v1/otp/send",
+            example: "/api/v1/otp/send",
+            methods: || post(verification::send_json),
+            page: false,
+            cache: CacheClass::NoStore,
+            cors: Cors::None,
+            headerless: Headerless::Exempt,
+            rate: &[RateClass::Otp],
+        },
+        Public {
+            path: "/api/v1/otp/verify",
+            main: "/p/{slug}/api/v1/otp/verify",
+            example: "/api/v1/otp/verify",
+            methods: || post(verification::verify_json),
+            page: false,
+            cache: CacheClass::NoStore,
+            cors: Cors::None,
+            headerless: Headerless::Exempt,
+            rate: &[RateClass::Otp],
+        },
+    ];
     let mut table = Vec::new();
-    for route in routes {
+    for route in routes.into_iter().chain(verification_routes) {
         let main_example = format!("/p/demo{}", route.example);
         for (host, pattern, example) in [
             (HostKind::Main, route.main, main_example),

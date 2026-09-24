@@ -50,7 +50,10 @@ fn record_sent(tx: &Transaction<'_>, outbox_id: i64, at: i64) -> rusqlite::Resul
 /// The mail's subject and body: fixed text, the admin-set project name (quoted), the
 /// pending count and the main-host link. Nothing a reporter wrote.
 pub fn text(name: &str, pending: i64, link: &str) -> (String, String) {
-    let subject = format!("Reports waiting for review in \"{name}\"");
+    let subject = format!(
+        "Reports waiting for review in {}",
+        crate::mail::quote_for_subject(name)
+    );
     let reports = if pending == 1 { "report" } else { "reports" };
     let body = format!(
         "{pending} {reports} in the project \"{name}\" wait for review.\n\

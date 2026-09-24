@@ -232,7 +232,7 @@ fn outgoing() -> Outgoing {
     let body = "Grüße from Kohaku.";
     Outgoing {
         row_id: 1,
-        message: build_message(&sender, "reporter@example.com", "Hello", body).unwrap(),
+        message: build_message(&sender, "reporter@example.com", "Hello", body, None).unwrap(),
         body: body.to_owned(),
     }
 }

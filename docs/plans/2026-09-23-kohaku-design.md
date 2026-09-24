@@ -347,8 +347,8 @@ Violations get 422 (counted in characters unless stated).
 | Key                               | Lifetime                                | Used for                                                                                                                                       |
 | --------------------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | PoW MAC key                       | random per boot, memory only            | PoW challenges, label `kohaku/pow`                                                                                                             |
-| Verified-email key                | random per boot, memory only            | verified-email token                                                                                                                           |
-| OTP key                           | random per boot, memory only            | `email_codes` HMACs                                                                                                                            |
+| Verified-email key                | random per boot, memory only            | verified-email token, label `kohaku/verified-email`                                                                                            |
+| OTP key                           | random per boot, memory only            | `email_codes` HMACs, label `kohaku/otp`                                                                                                        |
 | Mail-address limiter key          | random per boot, memory only            | per-address mail limits (reset; OTP may reuse), label `kohaku/mail-address`                                                                    |
 | +1 epoch key                      | random, memory only, rotated every 24 h | voter_hash                                                                                                                                     |
 | Instance secret (`KOHAKU_SECRET`) | persistent, external (environment)      | derives `kohaku/totp` seeds, `kohaku/source` keys, `kohaku/keycheck`                                                                           |
@@ -473,8 +473,8 @@ attempts=attempts+1 WHERE verification_id=? AND attempts<5 AND expires_at>?
 RETURNING` the HMACs), then HMAC(email) and HMAC(code) are both checked with
     `verify_slice`; success deletes the row. 6 digits, 10 min, 5 attempts per id (a third
     party cannot burn someone else's code). Only HMACs stored.
-- Success yields a verified-email token: HMAC(key, "report-email" ‖ project_id ‖
-  verification_id ‖ email ‖ expiry) plus those fields, valid 30 min. Single use: its
+- Success yields a verified-email token: HMAC(key, "kohaku/verified-email" ‖ project_id ‖
+  verification_id ‖ expiry ‖ email) plus those fields, valid 30 min. Single use: its
   `verification_id` goes into the used-set with the token's own expiry (counting toward
   the 200 000 cap), marked just before the report insert and released if the insert
   fails. The handler takes the reporter email only from the token, never from a form

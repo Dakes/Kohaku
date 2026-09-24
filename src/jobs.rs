@@ -145,10 +145,13 @@ pub async fn retention(
         step_failed("audit_log", failure);
     }
     let spam = db
-        .write(move |tx| crate::reports::moderate::purge_spam(tx, now).map_err(DbFailure::from))
+        .write(move |tx| {
+            crate::verify::purge(tx, now)?;
+            crate::reports::moderate::purge_spam(tx, now)
+        })
         .await;
-    if let Err(failure) = spam {
-        step_failed("spam", failure);
+    if let Err(error) = spam {
+        step_failed("reports and contacts", DbFailure::from(error));
     }
     let sign_in = db
         .write(move |tx| {

@@ -47,7 +47,7 @@ mod tests {
     fn developer_reads_a_one_time_code_in_the_terminal() {
         let sender = crate::config::parse_sender_for_tests("kohaku@localhost");
         let body = "Grüße! Your code is 424242.";
-        let message = build_message(&sender, "dev@example.com", "Your code", body).unwrap();
+        let message = build_message(&sender, "dev@example.com", "Your code", body, None).unwrap();
         let text = render(&Outgoing {
             row_id: 7,
             message,

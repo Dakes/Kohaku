@@ -305,3 +305,127 @@ async fn submissions_log_no_report_text() {
         assert!(!log.contains(marker), "log contains {marker}:\n{log}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn verification_logs_no_address_or_code() {
+    use kohaku::reports::pow::{SUBMIT_DIFFICULTY, solve};
+    let capture = LogCapture::default();
+    let _guard = capture.install();
+    let harness = Harness::new();
+    harness
+        .exec(
+            "INSERT INTO projects (id, slug, name, require_email, created_at)
+             VALUES (1, 'demo', 'Demo', 1, 1)",
+            vec![],
+        )
+        .await;
+    let challenge: serde_json::Value = serde_json::from_str(
+        &body_text(
+            harness
+                .get(MAIN_HOST, "/p/demo/api/v1/challenge?purpose=email_code")
+                .await,
+        )
+        .await,
+    )
+    .unwrap();
+    let pow = solve(challenge["challenge"].as_str().unwrap(), SUBMIT_DIFFICULTY);
+    let send = serde_json::json!({ "email": "alice@example.com", "pow": pow });
+    let response = harness
+        .send(
+            request("POST", MAIN_HOST, "/p/demo/api/v1/otp/send")
+                .header("content-type", "application/json")
+                .body(Body::from(send.to_string()))
+                .unwrap(),
+        )
+        .await;
+    let id: serde_json::Value = serde_json::from_str(&body_text(response).await).unwrap();
+    let id = id["verification_id"].as_str().unwrap().to_owned();
+    let body: String = harness
+        .app
+        .db
+        .read(|c| {
+            c.query_row(
+                "SELECT body FROM outbox WHERE kind = 'reporter_code'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    let at = body.find(": ").unwrap() + 2;
+    let real = body[at..at + 6].to_owned();
+    let mut token = String::new();
+    for code in ["987654", real.as_str()] {
+        let check = serde_json::json!({
+            "verification_id": id, "email": "alice@example.com", "code": code
+        });
+        let response = harness
+            .send(
+                request("POST", MAIN_HOST, "/p/demo/api/v1/otp/verify")
+                    .header("content-type", "application/json")
+                    .body(Body::from(check.to_string()))
+                    .unwrap(),
+            )
+            .await;
+        let value: serde_json::Value =
+            serde_json::from_str(&body_text(response).await).unwrap_or_default();
+        if let Some(t) = value["email_token"].as_str() {
+            token = t.to_owned();
+        }
+    }
+    assert!(!token.is_empty());
+    let challenge: serde_json::Value = serde_json::from_str(
+        &body_text(
+            harness
+                .get(MAIN_HOST, "/p/demo/api/v1/challenge?purpose=submit")
+                .await,
+        )
+        .await,
+    )
+    .unwrap();
+    let pow = solve(challenge["challenge"].as_str().unwrap(), SUBMIT_DIFFICULTY);
+    let report = serde_json::json!({ "title": "T", "pow": pow, "email_token": token });
+    harness
+        .send(
+            request("POST", MAIN_HOST, "/p/demo/api/v1/reports")
+                .header("content-type", "application/json")
+                .body(Body::from(report.to_string()))
+                .unwrap(),
+        )
+        .await;
+    let admin = harness.account("admin@example.org", "admin", true).await;
+    let browser = harness.sign_in(&admin).await;
+    harness
+        .post_as(&browser, "/admin/p/demo/r/1/approve", &[])
+        .await;
+    let link: String = harness
+        .app
+        .db
+        .read(|c| {
+            c.query_row(
+                "SELECT unsubscribe_url FROM outbox WHERE kind = 'reporter_status'",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .unwrap();
+    let path = link
+        .strip_prefix("https://kohaku.example.org")
+        .unwrap()
+        .to_owned();
+    harness.get(MAIN_HOST, &path).await;
+    harness
+        .send(
+            request("POST", MAIN_HOST, &path)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    harness.app.counters.flush();
+    let log = capture.text();
+    let unsubscribe_token = path.rsplit('/').next().unwrap();
+    for marker in ["alice", "987654", &real, &id, &token, unsubscribe_token] {
+        assert!(!log.contains(marker), "log contains {marker}:\n{log}");
+    }
+}

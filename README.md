@@ -333,6 +333,21 @@ The public sees the approved reports at `https://<main domain>/p/<slug>/` (or th
 project's own domain) in tabs Open, In progress, Closed and Fixed — "Fixed / Implemented"
 where the project takes feature requests, which then show a Bug or Feature label.
 
+## Reporter email
+
+A project can ask reporters for an email address (**Reporters must verify an email
+address** in its settings). The form then first sends a 6-digit code, which works for 10
+minutes and 5 tries; after that the reporter fills in the report. Each address gets at most
+3 codes an hour. The verified reporter gets a mail when the report is approved, in
+progress, fixed (or implemented) and closed, each with a link that stops the mail and
+deletes the address; mail programs offer it as a one-click "unsubscribe".
+
+Kohaku keeps the address only while it serves the reporter: it is deleted 30 days after
+the report is fixed, closed, hidden or rejected, when the reporter unsubscribes, and with
+the report. On a reporter's request the admin erases it at once from the report's page.
+Backups and volume snapshots made before still hold it until they are deleted, so keep
+backups only as long as you need them.
+
 ## Mail to the admin and maintainers
 
 When reports wait for review, the admin and every maintainer granted the project get a

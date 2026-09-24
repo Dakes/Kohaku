@@ -13,6 +13,9 @@
 {%- if pending %}
 <p class="notice">Pending: links are shown as text until the report is approved.</p>
 {%- endif %}
+{%- if has_contact %}
+<p class="notice">The reporter verified an email address and gets a mail on each status change.</p>
+{%- endif %}
 <div class="markdown">{{ body_html|safe }}</div>
 
 <h2>Status</h2>
@@ -78,6 +81,16 @@
 <input type="hidden" name="kind" value="{% if kind == "bug" %}feature{% else %}bug{% endif %}">
 <button type="submit">{% if kind == "bug" %}Make it a feature request{% else %}Make it a bug report{% endif %}</button>
 </form>
+{%- if nav.admin && has_contact %}
+
+<h2>Reporter's address</h2>
+<p>Erase it at the reporter's request: it is deleted at once with its queued mail.
+Backups made before keep it until they are deleted.</p>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/erase-contact" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<button type="submit" class="danger">Erase the address</button>
+</form>
+{%- endif %}
 {%- if nav.admin %}
 
 <h2>Delete</h2>

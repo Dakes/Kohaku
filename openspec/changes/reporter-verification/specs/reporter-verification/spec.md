@@ -48,8 +48,9 @@ with the same rules, and `email_token` in `POST /api/v1/reports`.
 
 ### Requirement: Reporter contacts
 
-A report submitted with a verified address SHALL store it in a contact record with its own
-unsubscribe token (256 bits, stored as SHA-256) and nowhere else. The record SHALL be deleted
+A report submitted with a verified address SHALL store it in a contact record and nowhere
+else. Each status mail SHALL carry a new unsubscribe token of the contact (256 bits, stored
+only as SHA-256); any of them unsubscribes. The record SHALL be deleted
 30 days after the report enters `fixed`, `closed`, `hidden` or `spam`, when the reporter
 unsubscribes, when the admin erases it, and with the report. No page or API response SHALL
 show the address; maintainers see only whether a report has a contact.
@@ -90,8 +91,8 @@ SHALL take a `read` rate-limit token.
 
 ### Requirement: Erasure
 
-The admin SHALL erase a report's contact from the report page: in one transaction the contact
-and the report's unsent mail are deleted and `report.erase_contact` is audited, followed by a
+The admin SHALL erase a report's contact from the report page: in one transaction the contact,
+the report's queued mail and any queued mail to the address are deleted and `report.erase_contact` is audited, followed by a
 WAL checkpoint. The README SHALL state that earlier backups still hold erased data.
 
 #### Scenario: Erasure request

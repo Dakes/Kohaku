@@ -12,7 +12,7 @@ use std::pin::Pin;
 use std::str::FromStr;
 
 use lettre::Message;
-use lettre::message::header::ContentType;
+use lettre::message::header::{ContentType, HeaderName, HeaderValue};
 use lettre::message::{Mailbox, MessageBuilder};
 
 use crate::config::SenderAddress;
@@ -110,16 +110,36 @@ pub fn build_message(
     to: &str,
     subject_text: &str,
     body: &str,
+    unsubscribe: Option<&str>,
 ) -> Result<Message, BuildFailure> {
     let from = lettre::Address::from_str(sender.as_str()).map_err(|_| BuildFailure)?;
     let to = lettre::Address::from_str(to).map_err(|_| BuildFailure)?;
-    MessageBuilder::new()
+    let mut builder = MessageBuilder::new()
         .from(Mailbox::new(None, from))
         .to(Mailbox::new(None, to))
         .subject(subject(subject_text))
-        .header(ContentType::TEXT_PLAIN)
-        .body(body.to_owned())
-        .map_err(|_| BuildFailure)
+        .header(ContentType::TEXT_PLAIN);
+    if let Some(url) = unsubscribe {
+        // RFC 8058 one-click; the URL comes from the URL builder, checked once more here.
+        let safe = url.starts_with("https://") || url.starts_with("http://");
+        if !safe
+            || !url
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && b != b'<' && b != b'>')
+        {
+            return Err(BuildFailure);
+        }
+        builder = builder
+            .raw_header(HeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe"),
+                format!("<{url}>"),
+            ))
+            .raw_header(HeaderValue::new(
+                HeaderName::new_from_ascii_str("List-Unsubscribe-Post"),
+                "List-Unsubscribe=One-Click".to_owned(),
+            ));
+    }
+    builder.body(body.to_owned()).map_err(|_| BuildFailure)
 }
 
 /// A message that cannot be built; carries nothing about its content.
@@ -249,7 +269,7 @@ mod tests {
     #[test]
     fn crlf_in_a_subject_cannot_add_headers() {
         let text = format!("\r\nBcc: list@example.net{}", "😀".repeat(300));
-        let message = build_message(&sender(), "victim@example.com", &text, "body").unwrap();
+        let message = build_message(&sender(), "victim@example.com", &text, "body", None).unwrap();
         let formatted = String::from_utf8(message.formatted()).unwrap();
         let (head, _) = formatted.split_once("\r\n\r\n").unwrap();
         let unfolded = head.replace("\r\n ", " ").replace("\r\n\t", " ");
@@ -283,5 +303,26 @@ mod tests {
             envelope.from().unwrap().to_string(),
             "kohaku@kohaku.example.org"
         );
+    }
+
+    #[test]
+    fn unsubscribe_links_are_checked() {
+        let url = "https://kohaku.example.org/unsubscribe/T";
+        let message = build_message(&sender(), "r@example.com", "s", "b", Some(url)).unwrap();
+        let text = String::from_utf8(message.formatted()).unwrap();
+        assert!(text.contains("List-Unsubscribe: <https://kohaku.example.org/unsubscribe/T>\r\n"));
+        assert!(text.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"));
+        for bad in [
+            "https://x/a>b",
+            "https://x/a\r\nBcc: y",
+            "https://x/a b",
+            "javascript:alert(1)",
+            "mailto:x@y",
+        ] {
+            assert!(
+                build_message(&sender(), "r@example.com", "s", "b", Some(bad)).is_err(),
+                "{bad:?}"
+            );
+        }
     }
 }

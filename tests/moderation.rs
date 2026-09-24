@@ -112,6 +112,13 @@ async fn audit(harness: &Harness) -> Vec<String> {
         .unwrap()
 }
 
+fn mailing(harness: &Harness) -> moderate::Mailing {
+    moderate::Mailing {
+        wakeup: harness.app.outbox.clone(),
+        urls: harness.app.urls.clone(),
+    }
+}
+
 fn actor() -> Actor {
     Actor::User {
         id: 1,
@@ -153,12 +160,21 @@ async fn every_row_of_the_transition_table() {
             number += 1;
             report(&w.harness, 1, number, from.as_str(), "bug", 1).await;
             let t2 = t.clone();
+            let m = mailing(&w.harness);
             let result = w
                 .harness
                 .app
                 .db
                 .write(move |tx| {
-                    Ok::<_, rusqlite::Error>(moderate::transition(tx, 1, number, &t2, actor(), 5))
+                    Ok::<_, rusqlite::Error>(moderate::transition(
+                        tx,
+                        &m,
+                        1,
+                        number,
+                        &t2,
+                        actor(),
+                        5,
+                    ))
                 })
                 .await
                 .unwrap();
@@ -188,13 +204,15 @@ async fn every_row_of_the_transition_table() {
         0
     );
     // A missing report is 404, not 409.
+    let m = mailing(&w.harness);
     let missing = w
         .harness
         .app
         .db
-        .write(|tx| {
+        .write(move |tx| {
             Ok::<_, rusqlite::Error>(moderate::transition(
                 tx,
+                &m,
                 1,
                 9999,
                 &Transition::Approve,

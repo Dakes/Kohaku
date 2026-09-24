@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<p>{{ text }}</p>
+{%- if let Some(action) = action %}
+<form method="post" action="{{ action }}" class="stacked">
+<button type="submit">Stop the mail</button>
+</form>
+{%- endif %}
+{% endblock %}

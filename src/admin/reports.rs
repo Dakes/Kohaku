@@ -35,6 +35,13 @@ fn server_error(failure: &DbFailure) -> Response {
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
 
+fn mailing(app: &AppState) -> moderate::Mailing {
+    moderate::Mailing {
+        wakeup: app.outbox.clone(),
+        urls: app.urls.clone(),
+    }
+}
+
 fn actor(user: &SessionUser) -> Actor {
     Actor::User {
         id: user.user_id,
@@ -282,6 +289,7 @@ struct ReportPage {
     can_close: bool,
     notes: Vec<NoteView>,
     error: Option<&'static str>,
+    has_contact: bool,
 }
 
 /// A report as the maintainer page reads it.
@@ -295,6 +303,7 @@ struct Stored {
     notes: Vec<(i64, String)>,
     from_source: i64,
     project_name: String,
+    has_contact: bool,
 }
 
 fn read_report(
@@ -321,6 +330,7 @@ fn read_report(
                         notes: Vec::new(),
                         from_source: 0,
                         project_name: String::new(),
+                        has_contact: false,
                     },
                 ))
             },
@@ -335,6 +345,7 @@ fn read_report(
         .collect::<rusqlite::Result<_>>()?;
     stored.from_source = moderate::pending_from_same_source(conn, project_id, number)?;
     stored.project_name = project_info(conn, project_id)?.0;
+    stored.has_contact = crate::verify::has_contact(conn, id)?;
     Ok(Some(stored))
 }
 
@@ -397,6 +408,7 @@ async fn report_page(
         created: format_date(stored.created_at),
         pending: status == Status::Pending,
         from_source: stored.from_source,
+        has_contact: stored.has_contact,
         actions: actions_for(status),
         can_close: matches!(status, Status::Open | Status::InProgress),
         notes: stored
@@ -454,6 +466,10 @@ where
             report_page(app, user, access, number, Some(message)).await
         }
         Err(ActionError::Database(error)) => server_error(&error.into()),
+        Err(ActionError::MailFailed) => {
+            tracing::error!("cannot queue a reporter's status mail");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
 }
 
@@ -472,8 +488,9 @@ pub async fn approve(
     let Some(number) = number_of(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let mailing = mailing(&app);
     act(&app, &user, &access, number, move |tx, p, a, now| {
-        moderate::transition(tx, p, number, &Transition::Approve, a, now)
+        moderate::transition(tx, &mailing, p, number, &Transition::Approve, a, now)
     })
     .await
 }
@@ -488,8 +505,9 @@ pub async fn reject(
     let Some(number) = number_of(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let mailing = mailing(&app);
     act(&app, &user, &access, number, move |tx, p, a, now| {
-        moderate::transition(tx, p, number, &Transition::Reject, a, now)
+        moderate::transition(tx, &mailing, p, number, &Transition::Reject, a, now)
     })
     .await
 }
@@ -526,8 +544,9 @@ pub async fn change_status(
             None => return StatusCode::BAD_REQUEST.into_response(),
         },
     };
+    let mailing = mailing(&app);
     act(&app, &user, &access, number, move |tx, p, a, now| {
-        moderate::transition(tx, p, number, &transition, a, now)
+        moderate::transition(tx, &mailing, p, number, &transition, a, now)
     })
     .await
 }
@@ -703,7 +722,7 @@ pub async fn delete(
     match deleted {
         Ok(()) => see_other(format!("/admin/p/{}", access.slug)),
         Err(ActionError::NotFound) => StatusCode::NOT_FOUND.into_response(),
-        Err(ActionError::Conflict | ActionError::Invalid(_)) => {
+        Err(ActionError::Conflict | ActionError::Invalid(_) | ActionError::MailFailed) => {
             StatusCode::CONFLICT.into_response()
         }
         Err(ActionError::Database(error)) => server_error(&error.into()),
@@ -792,13 +811,57 @@ pub async fn bulk_reject(
         return StatusCode::BAD_REQUEST.into_response();
     };
     let (project_id, actor, now) = (access.project_id, actor(&user), app.clock.unix());
+    let mailing = mailing(&app);
     let rejected = app
         .db
-        .write(move |tx| moderate::reject_selection(tx, project_id, &selection, actor, now))
+        .write(move |tx| {
+            moderate::reject_selection(tx, &mailing, project_id, &selection, actor, now)
+        })
         .await;
     match rejected {
         Ok(_) => see_other(format!("/admin/p/{}?status=pending", access.slug)),
         Err(ActionError::Database(error)) => server_error(&error.into()),
         Err(_) => StatusCode::CONFLICT.into_response(),
+    }
+}
+
+/// `POST …/erase-contact` (admin only): the reporter's address and its queued mail, then
+/// a checkpoint so the WAL keeps no copy.
+pub async fn erase_contact(
+    State(app): State<AppState>,
+    Extension(user): Extension<SessionUser>,
+    Extension(access): Extension<ProjectAccess>,
+    Path(path): Path<Vec<(String, String)>>,
+) -> Response {
+    let Some(number) = number_of(&path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let (project_id, actor, now) = (access.project_id, actor(&user), app.clock.unix());
+    let erased = app
+        .db
+        .write(move |tx| {
+            let Some((id, _)) = moderate::find(tx, project_id, number)? else {
+                return Ok::<_, rusqlite::Error>(None);
+            };
+            let erased = crate::verify::erase(tx, id)?;
+            if erased {
+                crate::audit::audit(
+                    tx,
+                    actor,
+                    crate::audit::Action::ReportEraseContact,
+                    crate::audit::Target::Report(id),
+                    now,
+                )?;
+            }
+            Ok(Some(erased))
+        })
+        .await;
+    match erased {
+        Ok(Some(_)) => {
+            crate::jobs::checkpoint(&app.db).await;
+            see_other(report_path(&access, number))
+        }
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => server_error(&error.into()),
     }
 }

@@ -29,6 +29,10 @@ pub enum Purpose {
     /// Source keys of pending reports: a network prefix under the instance secret
     /// (report-submission: Pending caps).
     Source,
+    /// Email codes and their addresses, under a per-boot key (reporter-verification).
+    Otp,
+    /// Verified-email tokens, under a per-boot key (reporter-verification).
+    VerifiedEmail,
 }
 
 impl Purpose {
@@ -39,6 +43,8 @@ impl Purpose {
         Purpose::MailAddress,
         Purpose::Pow,
         Purpose::Source,
+        Purpose::Otp,
+        Purpose::VerifiedEmail,
     ];
 
     pub fn label(self) -> &'static str {
@@ -48,6 +54,8 @@ impl Purpose {
             Purpose::MailAddress => "kohaku/mail-address",
             Purpose::Pow => "kohaku/pow",
             Purpose::Source => "kohaku/source",
+            Purpose::Otp => "kohaku/otp",
+            Purpose::VerifiedEmail => "kohaku/verified-email",
         }
     }
 }

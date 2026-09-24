@@ -67,6 +67,8 @@ pub const KINDS: &[&MailKind] = &[
     &crate::users::mail::INVITE,
     &crate::users::mail::INVITE_ACCEPTED,
     &crate::notifications::REPORTS_WAITING,
+    &crate::verify::CODE,
+    &crate::verify::STATUS,
 ];
 
 /// Wakes the worker when a row is queued.
@@ -222,6 +224,8 @@ pub struct DueRow {
     pub body: String,
     pub priority: String,
     pub attempts: u32,
+    /// The `List-Unsubscribe` link of reporter mail.
+    pub unsubscribe: Option<String>,
 }
 
 /// What the worker does next.
@@ -243,7 +247,7 @@ pub fn pick(tx: &Transaction<'_>, kinds: &[&'static MailKind], now: i64) -> rusq
     let due = tx
         .query_row(
             "SELECT o.id, o.kind, coalesce(o.address, u.email), o.subject, o.body,
-                 o.priority, o.attempts
+                 o.priority, o.attempts, o.unsubscribe_url
              FROM outbox o LEFT JOIN users u ON u.id = o.user_id
              WHERE o.outcome IS NULL AND o.next_attempt_at <= ?1
              ORDER BY o.priority = 'security' DESC, o.next_attempt_at, o.queued_at, o.id
@@ -258,6 +262,7 @@ pub fn pick(tx: &Transaction<'_>, kinds: &[&'static MailKind], now: i64) -> rusq
                     body: row.get(4)?,
                     priority: row.get(5)?,
                     attempts: row.get(6)?,
+                    unsubscribe: row.get(7)?,
                 })
             },
         )
@@ -408,12 +413,19 @@ impl Worker {
         let mailer = Arc::clone(&self.mailer);
         let sender = self.sender.clone();
         let (id, address, subject_text, body) = (row.id, row.address, row.subject, row.body);
+        let unsubscribe = row.unsubscribe;
         let task = tokio::spawn(async move {
-            let message =
-                build_message(&sender, &address, &subject_text, &body).map_err(|_| Failure {
-                    class: FailureClass::Build,
-                    code: None,
-                })?;
+            let message = build_message(
+                &sender,
+                &address,
+                &subject_text,
+                &body,
+                unsubscribe.as_deref(),
+            )
+            .map_err(|_| Failure {
+                class: FailureClass::Build,
+                code: None,
+            })?;
             mailer
                 .send(Outgoing {
                     row_id: id,

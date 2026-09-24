@@ -80,9 +80,23 @@ fn binding(project: &Project) -> Binding {
     }
 }
 
-/// A fresh challenge for the project; `None` when the random source failed.
+/// A fresh `submit` challenge for the project; `None` when the random source failed.
 fn challenge(app: &AppState, project: &Project) -> Option<String> {
-    match app.pow.challenge(binding(project), app.clock.unix()) {
+    challenge_for(app, project, PowPurpose::Submit)
+}
+
+/// A fresh challenge of `purpose` for the project.
+pub(crate) fn challenge_for(
+    app: &AppState,
+    project: &Project,
+    purpose: PowPurpose,
+) -> Option<String> {
+    let binding = Binding {
+        purpose,
+        project_id: project.id,
+        report: 0,
+    };
+    match app.pow.challenge(binding, app.clock.unix()) {
         Ok(challenge) => Some(challenge),
         Err(error) => {
             tracing::error!("cannot issue a challenge: {error}");
@@ -121,6 +135,9 @@ struct FormPage<'a> {
     title: &'a str,
     body: &'a str,
     kind: &'a str,
+    /// On projects that require an address: the verified-email token and its address.
+    email_token: Option<&'a str>,
+    email: Option<&'a str>,
 }
 
 #[derive(Template)]
@@ -132,17 +149,18 @@ struct ReceivedPage<'a> {
 }
 
 /// What the form showed and how it is answered.
-struct Shown<'a> {
-    status: StatusCode,
-    error: Option<&'static str>,
-    closed: bool,
-    title: &'a str,
-    body: &'a str,
-    kind: &'a str,
+pub(crate) struct Shown<'a> {
+    pub(crate) status: StatusCode,
+    pub(crate) error: Option<&'static str>,
+    pub(crate) closed: bool,
+    pub(crate) title: &'a str,
+    pub(crate) body: &'a str,
+    pub(crate) kind: &'a str,
+    pub(crate) email_token: Option<&'a str>,
 }
 
 impl Shown<'_> {
-    fn empty() -> Shown<'static> {
+    pub(crate) fn empty() -> Shown<'static> {
         Shown {
             status: StatusCode::OK,
             error: None,
@@ -150,14 +168,19 @@ impl Shown<'_> {
             title: "",
             body: "",
             kind: "",
+            email_token: None,
         }
     }
 }
 
-fn form_page(app: &AppState, public: &Public, shown: Shown<'_>) -> Response {
+pub(crate) fn form_page(app: &AppState, public: &Public, shown: Shown<'_>) -> Response {
     let Some(challenge) = challenge(app, &public.project) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
+    // The address shown next to the form comes from the token alone.
+    let verified = shown.email_token.and_then(|token| {
+        crate::verify::read_token(&app.verify, token, public.project.id, app.clock.unix())
+    });
     let mut response = html(&FormPage {
         chrome: Chrome::new(),
         project: &public.project.settings,
@@ -171,6 +194,8 @@ fn form_page(app: &AppState, public: &Public, shown: Shown<'_>) -> Response {
         title: shown.title,
         body: shown.body,
         kind: shown.kind,
+        email_token: verified.as_ref().and(shown.email_token),
+        email: verified.as_ref().map(|v| v.email.as_str()),
     });
     if response.status() == StatusCode::OK && shown.status != StatusCode::OK {
         *response.status_mut() = shown.status;
@@ -180,7 +205,7 @@ fn form_page(app: &AppState, public: &Public, shown: Shown<'_>) -> Response {
 }
 
 /// Whether the project's 500 pending reports close the form now.
-async fn project_full(app: &AppState, project_id: i64) -> Result<bool, DbFailure> {
+pub(crate) async fn project_full(app: &AppState, project_id: i64) -> Result<bool, DbFailure> {
     app.db
         .read(move |conn| super::project_full(conn, project_id).map_err(DbFailure::from))
         .await
@@ -201,7 +226,11 @@ pub async fn form(
     if let Some(response) = redirect(&app, &public, uri) {
         return response;
     }
-    match project_full(&app, public.project.id).await {
+    let full = project_full(&app, public.project.id).await;
+    if public.project.settings.require_email && full == Ok(false) {
+        return super::verification::email_step(&app, &public, None, StatusCode::OK);
+    }
+    match full {
         Ok(closed) => form_page(
             &app,
             &public,
@@ -242,6 +271,7 @@ struct Sent {
     body: String,
     kind: Option<String>,
     pow: String,
+    email_token: Option<String>,
 }
 
 /// How a submission ended after the body was read.
@@ -274,6 +304,52 @@ async fn process(
         Err(PowError::Invalid) => return Outcome::PowInvalid,
         Err(PowError::Full) => return Outcome::PowFull,
     }
+    // The address comes only from the token, which is used once.
+    let verified = if project.settings.require_email {
+        let now = app.clock.unix();
+        let Some(verified) = sent
+            .email_token
+            .as_deref()
+            .and_then(|token| crate::verify::read_token(&app.verify, token, project.id, now))
+        else {
+            return Outcome::Invalid(Problem {
+                field: super::Field::EmailToken,
+                message: "Verify your email address first; a verification lasts 30 minutes.",
+            });
+        };
+        match app.pow.reserve(verified.id, verified.expires_at, now) {
+            Ok(()) => Some(verified),
+            Err(PowError::Full) => return Outcome::PowFull,
+            Err(PowError::Invalid) => {
+                return Outcome::Invalid(Problem {
+                    field: super::Field::EmailToken,
+                    message: "This verification was used already. Verify your address again.",
+                });
+            }
+        }
+    } else {
+        None
+    };
+    let outcome =
+        checked_insert(app, project, source, sent, kind_required, verified.as_ref()).await;
+    // A failed insert gives the verification back for another try.
+    if let Some(verified) = &verified
+        && !matches!(outcome, Outcome::Created)
+    {
+        app.pow.release(verified.id);
+    }
+    outcome
+}
+
+/// Fields, Markdown, then the capped insert with the contact, under a public-write permit.
+async fn checked_insert(
+    app: &AppState,
+    project: &Project,
+    source: [u8; KEY_BYTES],
+    sent: &Sent,
+    kind_required: bool,
+    verified: Option<&crate::verify::Verified>,
+) -> Outcome {
     let fields = parse_title(&sent.title).and_then(|title| {
         let body = parse_body(&sent.body)?;
         let kind = parse_kind(
@@ -306,11 +382,15 @@ async fn process(
     };
     let (project_id, now) = (project.id, app.clock.unix());
     let (wakeup, urls) = (app.outbox.clone(), app.urls.clone());
+    let email = verified.map(|v| v.email.clone());
     let inserted =
         app.db
             .write(move |tx| {
                 let _permit = permit;
-                let number = super::insert(tx, project_id, &source, &report, now)?;
+                let inserted = super::insert(tx, project_id, &source, &report, now)?;
+                if let Some(email) = &email {
+                    crate::verify::add_contact(tx, inserted.id, email)?;
+                }
                 crate::notifications::reports_waiting(tx, &wakeup, &urls, project_id, now)
                     .map_err(|error| match error {
                         crate::mail::outbox::EnqueueError::Database(error) => error.into(),
@@ -319,7 +399,7 @@ async fn process(
                             InsertError::Database(DbFailure(None))
                         }
                     })?;
-                Ok(number)
+                Ok(inserted)
             })
             .await;
     match inserted {
@@ -346,7 +426,7 @@ async fn early_cap(
 }
 
 /// The body under the route's cap; `None` when the body-limit layer ended it (413).
-async fn read_body(body: Body) -> Option<Bytes> {
+pub(crate) async fn read_body(body: Body) -> Option<Bytes> {
     axum::body::to_bytes(body, usize::MAX).await.ok()
 }
 
@@ -367,6 +447,7 @@ struct FormFields {
     website: String,
     #[serde(default)]
     pow: String,
+    email_token: Option<String>,
 }
 
 /// `POST /new` (form-urlencoded): `303` to `received`, or the form again with the
@@ -428,6 +509,7 @@ pub async fn submit_form(
         body: fields.body,
         kind: fields.kind,
         pow: fields.pow,
+        email_token: fields.email_token,
     };
     let outcome = process(&app, &public.project, source, &sent, true).await;
     let again = |status: StatusCode, error: &'static str| {
@@ -438,6 +520,7 @@ pub async fn submit_form(
             title: &sent.title,
             body: &sent.body,
             kind: sent.kind.as_deref().unwrap_or_default(),
+            email_token: sent.email_token.as_deref(),
         };
         form_page(&app, &public, shown)
     };
@@ -505,17 +588,23 @@ pub async fn challenge_json(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(failure) => return server_error(&failure),
     };
-    let purpose = query.purpose;
-    if purpose.as_deref().and_then(PowPurpose::parse) != Some(PowPurpose::Submit) {
-        return json_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_field",
-            "The purpose must be submit.",
-            Some("purpose"),
-            None,
-        );
-    }
-    match challenge(&app, &public.project) {
+    let purpose = match query.purpose.as_deref().and_then(PowPurpose::parse) {
+        Some(PowPurpose::Submit) => PowPurpose::Submit,
+        Some(PowPurpose::EmailCode) if public.project.settings.require_email => {
+            PowPurpose::EmailCode
+        }
+        _ => {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_field",
+                "The purpose must be submit, or email_code where the project asks for an \
+                 address.",
+                Some("purpose"),
+                None,
+            );
+        }
+    };
+    match challenge_for(&app, &public.project, purpose) {
         Some(challenge) => Json(serde_json::json!({ "challenge": challenge })).into_response(),
         None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
@@ -528,6 +617,7 @@ struct JsonFields {
     body: String,
     kind: Option<String>,
     pow: String,
+    email_token: Option<String>,
 }
 
 /// `POST /api/v1/reports` (`application/json`): `202 {}`, or a JSON error.
@@ -600,6 +690,7 @@ pub async fn submit_json(
         body: fields.body,
         kind: fields.kind,
         pow: fields.pow,
+        email_token: fields.email_token,
     };
     match process(&app, &public.project, source, &sent, false).await {
         Outcome::Created => (StatusCode::ACCEPTED, Json(serde_json::json!({}))).into_response(),

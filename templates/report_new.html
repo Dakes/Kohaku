@@ -14,10 +14,19 @@
 {%- else %}
 {%- if let Some(error) = error %}
 <p class="error" role="alert">{{ error }}</p>
+{%- if project.require_email && email.is_none() %}
+<p><a href="{{ base }}/new">Verify your address</a></p>
+{%- endif %}
+{%- endif %}
+{%- if let Some(email) = email %}
+<p class="notice">Reporting as {{ email }}. You get a mail when the report moves.</p>
 {%- endif %}
 <noscript><p class="error">This form needs JavaScript: it does a few seconds of work in your browser to keep spam out.</p></noscript>
 <form method="post" action="{{ base }}/new" class="stacked" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
 <input type="hidden" name="pow" value="">
+{%- if let Some(token) = email_token %}
+<input type="hidden" name="email_token" value="{{ token }}">
+{%- endif %}
 <div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
 {%- if project.features_enabled %}
 <fieldset>

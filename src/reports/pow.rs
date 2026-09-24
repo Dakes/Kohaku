@@ -27,7 +27,7 @@ pub const USED_CAP: usize = 200_000;
 /// phone profile): median 0.64 s, p95 2.23 s, max 3.63 s; 20 bits would double that.
 pub const SUBMIT_DIFFICULTY: u8 = 19;
 
-const NONCE_BYTES: usize = 16;
+pub const NONCE_BYTES: usize = 16;
 const SIGNED_BYTES: usize = 1 + 8 + 8 + NONCE_BYTES + 1 + 8;
 const CHALLENGE_BYTES: usize = SIGNED_BYTES + KEY_BYTES;
 
@@ -35,19 +35,22 @@ const CHALLENGE_BYTES: usize = SIGNED_BYTES + KEY_BYTES;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowPurpose {
     Submit,
+    /// Sending an email code (reporter-verification): the same cost as a submission.
+    EmailCode,
 }
 
 impl PowPurpose {
     fn byte(self) -> u8 {
         match self {
             PowPurpose::Submit => 1,
+            PowPurpose::EmailCode => 2,
         }
     }
 
     /// The difficulty the server checks; the one in a challenge is only a hint.
     pub fn difficulty(self) -> u8 {
         match self {
-            PowPurpose::Submit => SUBMIT_DIFFICULTY,
+            PowPurpose::Submit | PowPurpose::EmailCode => SUBMIT_DIFFICULTY,
         }
     }
 
@@ -55,6 +58,7 @@ impl PowPurpose {
     pub fn parse(text: &str) -> Option<PowPurpose> {
         match text {
             "submit" => Some(PowPurpose::Submit),
+            "email_code" => Some(PowPurpose::EmailCode),
             _ => None,
         }
     }
@@ -141,6 +145,20 @@ impl Pow {
             return Err(PowError::Invalid);
         }
         self.consume(nonce, expiry, now)
+    }
+
+    /// Marks a single-use value other than a nonce (a verification id) used until
+    /// `expiry`, in the same capped set; [`Pow::release`] undoes it.
+    pub fn reserve(&self, key: [u8; NONCE_BYTES], expiry: i64, now: i64) -> Result<(), PowError> {
+        self.consume(key, expiry, now)
+    }
+
+    /// Forgets a reserved value whose use failed.
+    pub fn release(&self, key: [u8; NONCE_BYTES]) {
+        self.used
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&key);
     }
 
     /// Records `nonce` until `expiry`; refuses one already recorded.

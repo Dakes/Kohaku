@@ -42,6 +42,8 @@ pub struct App {
     pub secret: Arc<InstanceSecret>,
     /// Proof-of-work challenges and consumed nonces.
     pub pow: crate::reports::pow::Pow,
+    /// Keys of email codes and verified-email tokens.
+    pub verify: crate::verify::VerifyKeys,
     /// Password checks run so far: tests see that every login hashes exactly once.
     pub password_checks: std::sync::atomic::AtomicU64,
 }
@@ -66,6 +68,7 @@ impl App {
             clock,
             secret: Arc::new(config.secret.clone()),
             pow: crate::reports::pow::Pow::new()?,
+            verify: crate::verify::VerifyKeys::new()?,
             password_checks: std::sync::atomic::AtomicU64::new(0),
         })
     }

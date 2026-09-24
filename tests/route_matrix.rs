@@ -25,8 +25,8 @@ async fn harness() -> Harness {
     let harness = Harness::new();
     harness
         .exec(
-            "INSERT INTO projects (id, slug, name, public_host, created_at)
-             VALUES (1, 'demo', 'Demo', 'bugs.example.net', 1)",
+            "INSERT INTO projects (id, slug, name, public_host, require_email, created_at)
+             VALUES (1, 'demo', 'Demo', 'bugs.example.net', 1, 1)",
             vec![],
         )
         .await;
@@ -179,6 +179,12 @@ async fn route_table_matches_its_declarations() {
         }
         match route.multipart {
             Multipart::Rejected => {}
+            // Only one-click unsubscribe takes multipart, and never parses it.
+            Multipart::Ignored => assert_eq!(
+                route.path,
+                RoutePath::Pattern("/unsubscribe/{token}"),
+                "{label}"
+            ),
         }
         match route.headerless {
             Headerless::NotExempt => {}
@@ -187,8 +193,12 @@ async fn route_table_matches_its_declarations() {
                 let RoutePath::Pattern(pattern) = route.path else {
                     panic!("{label}: a fallback is never exempt");
                 };
-                assert!(pattern.ends_with("/api/v1/reports"), "{label}");
-                assert_eq!(route.errors, ErrorFormat::Json, "{label}");
+                let json_write =
+                    pattern.ends_with("/api/v1/reports") || pattern.contains("/api/v1/otp/");
+                assert!(json_write || pattern == "/unsubscribe/{token}", "{label}");
+                if json_write {
+                    assert_eq!(route.errors, ErrorFormat::Json, "{label}");
+                }
             }
         }
         match route.cors {
@@ -206,6 +216,15 @@ async fn route_table_matches_its_declarations() {
                 RateClass::Read => {}
                 RateClass::Login | RateClass::Reset => {
                     assert_eq!(route.host, HostKind::Main, "{label}")
+                }
+                RateClass::Otp => {
+                    let RoutePath::Pattern(pattern) = route.path else {
+                        panic!("{label}: a fallback sends no code");
+                    };
+                    assert!(
+                        pattern.contains("/verify/") || pattern.contains("/otp/"),
+                        "{label}"
+                    );
                 }
                 RateClass::Submit => {
                     let RoutePath::Pattern(pattern) = route.path else {
@@ -316,13 +335,15 @@ async fn state_changing_requests_need_the_origin() {
                     HostKind::Internal => {
                         assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{what}")
                     }
-                    // A native client's request passes the check; the empty body fails.
+                    // A native client's request passes the check: the empty body fails,
+                    // or (unsubscribe, which reads no body) an unknown token is answered.
                     HostKind::Main | HostKind::Project | HostKind::Both if headerless => {
-                        assert_eq!(
-                            response.status(),
-                            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                            "{what}"
-                        )
+                        let expected = if route.multipart == Multipart::Ignored {
+                            StatusCode::OK
+                        } else {
+                            StatusCode::UNSUPPORTED_MEDIA_TYPE
+                        };
+                        assert_eq!(response.status(), expected, "{what}")
                     }
                     HostKind::Main | HostKind::Project | HostKind::Both => {
                         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{what}")
@@ -339,14 +360,16 @@ async fn state_changing_requests_need_the_origin() {
                 .await;
             let status = same_origin.status();
             match route.access {
-                // A form route without a form body: 415 from the form extractor.
+                // A form route without a form body: 415 from the form extractor; the
+                // unsubscribe route reads no body and answers the unknown token.
                 Access::Public => assert!(
                     [
                         StatusCode::METHOD_NOT_ALLOWED,
                         StatusCode::NOT_FOUND,
                         StatusCode::UNSUPPORTED_MEDIA_TYPE
                     ]
-                    .contains(&status),
+                    .contains(&status)
+                        || (route.multipart == Multipart::Ignored && status == StatusCode::OK),
                     "{label} same-origin POST {host}: {status}"
                 ),
                 Access::Session | Access::Admin | Access::Project(_) => {
@@ -446,11 +469,19 @@ async fn caps_multipart_rate_and_unknown_hosts() {
                         .unwrap(),
                 )
                 .await;
-            assert_eq!(
-                multipart.status(),
-                StatusCode::UNSUPPORTED_MEDIA_TYPE,
-                "{label} {host}"
-            );
+            if route.multipart == Multipart::Rejected {
+                assert_eq!(
+                    multipart.status(),
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    "{label} {host}"
+                );
+            } else {
+                assert_ne!(
+                    multipart.status(),
+                    StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                    "{label}"
+                );
+            }
             check_headers(&multipart, &route, "GET", &label);
 
             let unknown = harness.get("evil.example", &route.example).await;
@@ -460,6 +491,7 @@ async fn caps_multipart_rate_and_unknown_hosts() {
             for class in route.rate.iter().filter(|c| **c != RateClass::Read) {
                 let budget = match class {
                     RateClass::Login | RateClass::Submit => 10,
+                    RateClass::Otp => 20,
                     RateClass::Reset => 5,
                     RateClass::Read => unreachable!(),
                 };

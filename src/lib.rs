@@ -33,6 +33,7 @@ pub mod serve;
 pub mod text;
 pub mod time;
 pub mod users;
+pub mod verify;
 
 #[cfg(test)]
 pub mod test_support;

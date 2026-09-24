@@ -7,6 +7,15 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use super::{Kind, Problem};
 use crate::audit::{Action, Actor, Target, audit};
+use crate::mail::outbox::Wakeup;
+use crate::routing::urls::Urls;
+
+/// What a transition needs to mail the reporter.
+#[derive(Clone)]
+pub struct Mailing {
+    pub wakeup: Wakeup,
+    pub urls: Urls,
+}
 
 /// Spam is deleted this long after its rejection.
 pub const SPAM_KEPT: i64 = 30 * 24 * 60 * 60;
@@ -128,6 +137,9 @@ pub enum ActionError {
     /// Not allowed from the report's current status: 409.
     Conflict,
     Invalid(&'static str),
+    /// The reporter's status mail could not be queued (random source, stored address):
+    /// the transition rolls back.
+    MailFailed,
     Database(rusqlite::Error),
 }
 
@@ -161,6 +173,7 @@ pub fn find(
 /// with its audit entry.
 pub fn transition(
     tx: &Transaction<'_>,
+    mailing: &Mailing,
     project_id: i64,
     number: i64,
     transition: &Transition,
@@ -224,7 +237,81 @@ pub fn transition(
         _ => Action::ReportStatus,
     };
     audit(tx, actor, action, Target::Report(id), now)?;
+    if matches!(
+        to,
+        Status::Open | Status::InProgress | Status::Fixed | Status::Closed
+    ) {
+        status_mail(tx, mailing, id, to == Status::Open && never_approved, now)?;
+    }
     Ok(())
+}
+
+/// The reporter's mail about report `id`'s new status, if they left an address.
+fn status_mail(
+    tx: &Transaction<'_>,
+    mailing: &Mailing,
+    id: i64,
+    first_approval: bool,
+    now: i64,
+) -> Result<(), ActionError> {
+    let found = tx
+        .query_row(
+            "SELECT p.name, p.slug, p.public_host, r.number, r.title, r.status, r.kind,
+                 r.close_reason
+             FROM reports r JOIN projects p ON p.id = r.project_id
+             WHERE r.id = ?1 AND EXISTS (SELECT 1 FROM report_contacts WHERE report_id = r.id)",
+            [id],
+            |row| {
+                Ok(Reported {
+                    project_name: row.get(0)?,
+                    slug: row.get(1)?,
+                    host: row.get(2)?,
+                    number: row.get(3)?,
+                    title: row.get(4)?,
+                    status: row.get(5)?,
+                    kind: row.get(6)?,
+                    close_reason: row.get(7)?,
+                })
+            },
+        )
+        .optional()?;
+    let Some(r) = found else {
+        return Ok(());
+    };
+    let url = match &r.host {
+        Some(host) => format!("{}/r/{}", Urls::project_origin(host), r.number),
+        None => mailing.urls.main(&format!("/p/{}/r/{}", r.slug, r.number)),
+    };
+    let mail = crate::verify::StatusMail {
+        project_name: &r.project_name,
+        number: r.number,
+        title: &r.title,
+        status: &r.status,
+        first_approval,
+        kind: &r.kind,
+        close_reason: r.close_reason.as_deref(),
+        report_url: &url,
+    };
+    crate::verify::queue_status_mail(tx, &mailing.wakeup, &mailing.urls, id, &mail, now).map_err(
+        |error| match error {
+            crate::verify::SendError::Database(error) => ActionError::Database(error),
+            crate::verify::SendError::InvalidAddress | crate::verify::SendError::Random(_) => {
+                ActionError::MailFailed
+            }
+        },
+    )
+}
+
+/// A report as its status mail needs it.
+struct Reported {
+    project_name: String,
+    slug: String,
+    host: Option<String>,
+    number: i64,
+    title: String,
+    status: String,
+    kind: String,
+    close_reason: Option<String>,
 }
 
 /// Replaces title and body; records `report.edit` only when either changed.
@@ -442,6 +529,7 @@ pub fn count_selection(
 /// each; returns how many.
 pub fn reject_selection(
     tx: &Transaction<'_>,
+    mailing: &Mailing,
     project_id: i64,
     selection: &Selection,
     actor: Actor,
@@ -460,7 +548,15 @@ pub fn reject_selection(
         .query_map(rusqlite::params_from_iter(values), |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for &number in &numbers {
-        transition(tx, project_id, number, &Transition::Reject, actor, now)?;
+        transition(
+            tx,
+            mailing,
+            project_id,
+            number,
+            &Transition::Reject,
+            actor,
+            now,
+        )?;
     }
     Ok(numbers.len())
 }

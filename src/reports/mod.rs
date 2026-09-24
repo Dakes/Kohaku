@@ -6,10 +6,11 @@ pub mod pages;
 pub mod pow;
 pub mod public;
 pub mod submit;
+pub mod verification;
 
 use std::net::IpAddr;
 
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, params};
 
 use crate::db::migrate::DbFailure;
 use crate::keys::{InstanceSecret, KEY_BYTES, Purpose};
@@ -49,6 +50,8 @@ pub enum Field {
     Title,
     Body,
     Kind,
+    /// The verified-email token (reporter-verification).
+    EmailToken,
 }
 
 impl Field {
@@ -57,6 +60,7 @@ impl Field {
             Field::Title => "title",
             Field::Body => "body",
             Field::Kind => "kind",
+            Field::EmailToken => "email_token",
         }
     }
 }
@@ -199,6 +203,13 @@ impl From<rusqlite::Error> for InsertError {
     }
 }
 
+/// A new report's id and number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Inserted {
+    pub id: i64,
+    pub number: i64,
+}
+
 /// Takes the project's next number and inserts the pending report only while both caps
 /// hold, decided by rows affected; an `Err` rolls the number back with the transaction.
 pub fn insert(
@@ -207,7 +218,7 @@ pub fn insert(
     source: &[u8; KEY_BYTES],
     report: &NewReport,
     now: i64,
-) -> Result<i64, InsertError> {
+) -> Result<Inserted, InsertError> {
     let number: i64 = match tx.query_row(
         "UPDATE projects SET next_number = next_number + 1 WHERE id = ?1
          RETURNING next_number - 1",
@@ -218,28 +229,32 @@ pub fn insert(
         Err(rusqlite::Error::QueryReturnedNoRows) => return Err(InsertError::NoProject),
         Err(error) => return Err(error.into()),
     };
-    let inserted = tx.execute(
-        "INSERT INTO reports (project_id, number, kind, title, body, status, source_key,
+    let inserted: Option<i64> = tx
+        .query_row(
+            "INSERT INTO reports (project_id, number, kind, title, body, status, source_key,
              status_changed_at, created_at, updated_at)
          SELECT ?1, ?2, ?3, ?4, ?5, 'pending', ?6, ?7, ?7, ?7
          WHERE (SELECT count(*) FROM reports
                 WHERE project_id = ?1 AND status = 'pending' AND source_key = ?6) < ?8
            AND (SELECT count(*) FROM reports
-                WHERE project_id = ?1 AND status = 'pending') < ?9",
-        params![
-            project_id,
-            number,
-            report.kind.as_str(),
-            report.title,
-            report.body,
-            source.as_slice(),
-            now,
-            PENDING_PER_SOURCE,
-            PENDING_PER_PROJECT
-        ],
-    )?;
-    if inserted == 1 {
-        return Ok(number);
+                WHERE project_id = ?1 AND status = 'pending') < ?9
+         RETURNING id",
+            params![
+                project_id,
+                number,
+                report.kind.as_str(),
+                report.title,
+                report.body,
+                source.as_slice(),
+                now,
+                PENDING_PER_SOURCE,
+                PENDING_PER_PROJECT
+            ],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if let Some(id) = inserted {
+        return Ok(Inserted { id, number });
     }
     let cap = cap_reached(tx, project_id, source)?.unwrap_or(Cap::Source);
     Err(InsertError::Capped(cap))

@@ -39,7 +39,8 @@ stated otherwise:
   report in bulk actions), and every other status transition (target type `report`);
 - `report.edit`, `report.kind`, `report.delete`: editing title or body, changing the kind,
   permanent deletion by the admin;
-- `note.create`, `note.edit`, `note.delete`: public notes (target type `note`).
+- `note.create`, `note.edit`, `note.delete`: public notes (target type `note`);
+- `user.notify`: a user switches mail for a project on or off.
 
 Nothing else SHALL, notably:
 

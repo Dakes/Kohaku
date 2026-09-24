@@ -27,6 +27,8 @@ pub enum RateClass {
     Reset,
     /// Report submissions, form and JSON, on every project (report-submission).
     Submit,
+    /// Sending and checking email codes (reporter-verification).
+    Otp,
 }
 
 impl RateClass {
@@ -35,6 +37,7 @@ impl RateClass {
         RateClass::Login,
         RateClass::Reset,
         RateClass::Submit,
+        RateClass::Otp,
     ];
 
     /// Name in the per-minute rejection counters.
@@ -44,6 +47,7 @@ impl RateClass {
             RateClass::Login => "login",
             RateClass::Reset => "reset",
             RateClass::Submit => "submit",
+            RateClass::Otp => "otp",
         }
     }
 
@@ -54,6 +58,7 @@ impl RateClass {
             RateClass::Login => Budget::per(10, Duration::from_secs(15 * 60)),
             RateClass::Reset => Budget::per(5, Duration::from_secs(60 * 60)),
             RateClass::Submit => Budget::per(10, Duration::from_secs(60 * 60)),
+            RateClass::Otp => Budget::per(20, Duration::from_secs(60 * 60)),
         }
     }
 
@@ -61,7 +66,9 @@ impl RateClass {
     pub fn applies_to(self, method: &Method) -> bool {
         match self {
             RateClass::Read => method == Method::GET || method == Method::HEAD,
-            RateClass::Login | RateClass::Reset | RateClass::Submit => method == Method::POST,
+            RateClass::Login | RateClass::Reset | RateClass::Submit | RateClass::Otp => {
+                method == Method::POST
+            }
         }
     }
 }

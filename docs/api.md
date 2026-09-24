@@ -43,6 +43,23 @@ sent was used up, so you can retry without asking for a new one.
 | 503    | `project_not_accepting`  | 500 reports wait for review in this project                                                                         |
 | 503    | `busy`                   | The server is busy; retry in a moment                                                                               |
 
+## Verified email (projects that ask for an address)
+
+On such a project a report needs an `email_token`:
+
+1. `GET {base}/api/v1/challenge?purpose=email_code` → `{"challenge"}`; solve it as below.
+2. `POST {base}/api/v1/otp/send` with `{"email", "pow"}` → `{"verification_id"}`. A
+   6-digit code is mailed; it works for 10 minutes and 5 tries. At most 3 codes an hour go
+   to one address (`429 too_many_codes`).
+3. `POST {base}/api/v1/otp/verify` with `{"verification_id", "email", "code"}` →
+   `{"email_token"}`, valid 30 minutes. A wrong code or address is `422 code_invalid`;
+   no tries left or expired is `400 code_expired`: send a new code.
+4. Add `"email_token"` to `POST {base}/api/v1/reports`. It works once; without it (or
+   used, expired, for another project) the report is refused with `422 invalid_field`,
+   `"field": "email_token"`.
+
+Code sending and checking share a budget of 20 requests an hour per network.
+
 ## Read reports
 
 Only public reports are listed: open, in progress, closed and fixed. A report waiting for
