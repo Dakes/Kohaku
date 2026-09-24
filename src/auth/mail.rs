@@ -18,6 +18,7 @@ pub static RESET_LINK: MailKind = MailKind {
     token: true,
     lifetime: RESET_LIFETIME,
     give_up: Some(expire_reset_token),
+    sent: None,
 };
 
 pub static LOCKOUT: MailKind = MailKind {
@@ -26,6 +27,7 @@ pub static LOCKOUT: MailKind = MailKind {
     token: false,
     lifetime: SECURITY_LIFETIME,
     give_up: None,
+    sent: None,
 };
 
 pub static PASSWORD_CHANGED: MailKind = MailKind {
@@ -34,6 +36,7 @@ pub static PASSWORD_CHANGED: MailKind = MailKind {
     token: false,
     lifetime: SECURITY_LIFETIME,
     give_up: None,
+    sent: None,
 };
 
 /// A given-up reset mail's link stops working: an account has at most one unused

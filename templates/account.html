@@ -61,6 +61,22 @@
 </form>
 {%- endif %}
 
+<h2>Mail</h2>
+{%- if mail.is_empty() %}
+<p>You get no mail about projects yet.</p>
+{%- else %}
+<form method="post" action="/admin/account/notifications" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<fieldset>
+<legend>Mail me when reports wait for review, at most every {{ mail_minutes }} minutes per project</legend>
+{%- for switch in mail %}
+<label><input type="checkbox" name="project" value="{{ switch.project_id }}"{% if switch.on %} checked{% endif %}> {{ switch.name }}</label>
+{%- endfor %}
+</fieldset>
+<button type="submit">Save the mail settings</button>
+</form>
+{%- endif %}
+
 <h2>Sessions</h2>
 <form method="post" action="/admin/account/sessions/end-others" class="stacked">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">

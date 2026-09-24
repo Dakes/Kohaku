@@ -21,6 +21,7 @@ static NORMAL: MailKind = MailKind {
     token: false,
     lifetime: 48 * 3600,
     give_up: None,
+    sent: None,
 };
 
 static SECURITY: MailKind = MailKind {
@@ -29,6 +30,7 @@ static SECURITY: MailKind = MailKind {
     token: false,
     lifetime: 48 * 3600,
     give_up: None,
+    sent: None,
 };
 
 fn invalidate(tx: &Transaction<'_>, id: i64) -> rusqlite::Result<()> {
@@ -45,6 +47,7 @@ static TOKEN: MailKind = MailKind {
     token: true,
     lifetime: 10 * 60,
     give_up: Some(invalidate),
+    sent: None,
 };
 
 static KINDS: &[&MailKind] = &[&NORMAL, &SECURITY, &TOKEN];

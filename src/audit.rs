@@ -60,6 +60,7 @@ pub enum Action {
     NoteCreate,
     NoteEdit,
     NoteDelete,
+    UserNotify,
 }
 
 impl Action {
@@ -96,6 +97,7 @@ impl Action {
         Action::NoteCreate,
         Action::NoteEdit,
         Action::NoteDelete,
+        Action::UserNotify,
     ];
 
     pub fn identifier(self) -> &'static str {
@@ -132,6 +134,7 @@ impl Action {
             Action::NoteCreate => "note.create",
             Action::NoteEdit => "note.edit",
             Action::NoteDelete => "note.delete",
+            Action::UserNotify => "user.notify",
         }
     }
 }

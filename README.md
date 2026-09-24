@@ -333,6 +333,17 @@ The public sees the approved reports at `https://<main domain>/p/<slug>/` (or th
 project's own domain) in tabs Open, In progress, Closed and Fixed — "Fixed / Implemented"
 where the project takes feature requests, which then show a Bug or Feature label.
 
+## Mail to the admin and maintainers
+
+When reports wait for review, the admin and every maintainer granted the project get a
+"reports waiting" mail with the project's name, how many reports wait and a link to them.
+It carries nothing a reporter wrote. A spam wave becomes one mail: each person gets at
+most one per project every 10 minutes, with the count as of the latest report.
+
+Switch it off per project under **Account → Mail**. A maintainer whose grant is removed
+stops getting it at once. Kohaku also mails account warnings (password changed, sign-in
+locked, invitation accepted); those cannot be switched off.
+
 ## Configuration
 
 Kohaku reads its settings only from environment variables (with Compose: `.env`). There
@@ -379,7 +390,18 @@ Elsewhere, also install `just`, `watchexec-cli` and `cargo-deny` with
 
 `just dev` runs Kohaku on http://localhost:8080 and reloads open pages after every
 change. It needs no mail server: development builds print every mail to the terminal
-instead of sending it.
+instead of sending it. Its data lives in `./data`, its secret in `.env.dev`.
+
+`just kohaku <command>` runs any `kohaku` command against that dev instance, in a second
+terminal while `just dev` runs. To get an admin account:
+
+```sh
+just kohaku admin create --email you@example.org
+```
+
+Open the printed link, choose a password and scan the QR code with an authenticator app,
+then sign in at http://localhost:8080/admin/login. `just kohaku project create demo --name
+Demo` makes a project; the report form is then at http://localhost:8080/p/demo/new.
 
 Specs come before code. To work on a feature:
 

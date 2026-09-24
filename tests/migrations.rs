@@ -346,6 +346,14 @@ const SHIPPED_SAMPLES: Samples = &[
              VALUES (1, 'A *note*', 1, 1)",
         ),
     ),
+    (
+        "notify_optouts",
+        Some("INSERT INTO notify_optouts (user_id, project_id) VALUES (7, 1)"),
+    ),
+    (
+        "notify_sent",
+        Some("INSERT INTO notify_sent (user_id, project_id, last_sent_at) VALUES (7, 1, 5)"),
+    ),
 ];
 
 /// Migrates a new database to each version k, inserts a sample row into every table,

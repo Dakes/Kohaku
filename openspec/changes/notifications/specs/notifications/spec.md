@@ -37,10 +37,20 @@ priority and expire 24 hours after queuing.
 
 On the account page every user SHALL see the projects they receive mail for and switch each
 on or off (on for new grants and for the admin's projects). Switching one off, and the admin
-revoking a grant, SHALL delete that user's unsent mail for that project in the same
-transaction. Each switch SHALL be audited as `user.notify` (target type `user`).
+revoking a grant, SHALL give up that user's unsent mail for that project (mail-outbox) in the
+same transaction, so it is never sent. Each switch SHALL be audited as `user.notify` (target type `user`).
 
 #### Scenario: Opt-out while a mail waits
 
 - **WHEN** a maintainer with an unsent "reports waiting" mail for demo switches demo off
-- **THEN** the mail is deleted unsent and no further one is queued for demo until switched on again
+- **THEN** the mail is given up unsent and no further one is queued for demo until switched on again
+
+### Requirement: Project mail goes with the project
+
+Every queued mail about a project SHALL reference it, and deleting the project SHALL delete
+its unsent mail in the same transaction.
+
+#### Scenario: Project deleted while a mail waits
+
+- **WHEN** the admin deletes project demo while a "reports waiting" mail for it is unsent
+- **THEN** the mail is deleted and never sent

@@ -34,7 +34,12 @@ stated otherwise:
 - `invite.accept`: an invitation is accepted, the new account as actor and target;
 - `instance.require_2fa`: the admin switches "require 2FA for maintainers" (target
   `instance`);
-- `instance.rekey`: `kohaku admin rekey` (target `instance`).
+- `instance.rekey`: `kohaku admin rekey` (target `instance`);
+- `report.approve`, `report.reject`, `report.status`: approving, rejecting as spam (once per
+  report in bulk actions), and every other status transition (target type `report`);
+- `report.edit`, `report.kind`, `report.delete`: editing title or body, changing the kind,
+  permanent deletion by the admin;
+- `note.create`, `note.edit`, `note.delete`: public notes (target type `note`).
 
 Nothing else SHALL, notably:
 

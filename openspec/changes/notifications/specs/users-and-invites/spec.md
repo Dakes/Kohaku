@@ -10,7 +10,7 @@ project from the slug and a grant check in one lookup, and SHALL answer 404, ide
 nonexistent project, when the project does not exist or the user has no grant. Routes the
 projects capability reserves for the admin SHALL stay admin-only. `/admin` SHALL list the
 projects the user may work on. The admin SHALL change a maintainer's grants on the user's page;
-revoking a grant deletes the maintainer's unsent mail about that project in the same
+revoking a grant gives up the maintainer's unsent mail about that project in the same
 transaction (notifications).
 
 #### Scenario: Maintainer probes an ungranted project

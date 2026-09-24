@@ -24,6 +24,7 @@ pub mod limits;
 pub mod logging;
 pub mod mail;
 pub mod markdown;
+pub mod notifications;
 pub mod pages;
 pub mod projects;
 pub mod reports;

@@ -404,6 +404,7 @@ static OTP: MailKind = MailKind {
     token: false,
     lifetime: 3600,
     give_up: None,
+    sent: None,
 };
 
 static WORKER_KINDS: &[&MailKind] = &[&OTP];

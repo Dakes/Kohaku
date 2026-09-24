@@ -42,6 +42,9 @@ struct AccountPage {
     recovery_left: i64,
     error: Option<&'static str>,
     notice: Option<&'static str>,
+    /// Projects the account may get "reports waiting" mail for.
+    mail: Vec<crate::notifications::Switch>,
+    mail_minutes: i64,
 }
 
 #[derive(Template)]
@@ -81,11 +84,12 @@ async fn page(
                 [id],
                 |row| Ok((row.get::<_, bool>(0)?, row.get::<_, i64>(1)?)),
             )?;
-            Ok::<_, AuthError>((enrolled, left, two_factor_required(conn, role)?))
+            let mail = crate::notifications::switches(conn, id)?;
+            Ok::<_, AuthError>((enrolled, left, two_factor_required(conn, role)?, mail))
         })
         .await;
     match state {
-        Ok((totp_enrolled, recovery_left, two_factor_required)) => html(&AccountPage {
+        Ok((totp_enrolled, recovery_left, two_factor_required, mail)) => html(&AccountPage {
             chrome: Chrome::new(),
             nav: Nav::of(user),
             role: user.role.as_str(),
@@ -94,6 +98,8 @@ async fn page(
             recovery_left,
             error,
             notice,
+            mail,
+            mail_minutes: crate::notifications::COALESCE_SECONDS / 60,
         }),
         Err(error) => server_error(&error),
     }
@@ -469,6 +475,33 @@ pub async fn end_other_sessions(
         .await;
     match ended {
         Ok(()) => see_other(PATH),
+        Err(error) => server_error(&error),
+    }
+}
+
+/// `POST /admin/account/notifications`: every `project` field checked is on, the rest
+/// off; each switch that changes is audited.
+pub async fn set_notifications(
+    State(app): State<AppState>,
+    Extension(user): Extension<SessionUser>,
+    Form(fields): Form<Vec<(String, String)>>,
+) -> Response {
+    let on: Vec<i64> = fields
+        .iter()
+        .filter(|(name, _)| name == "project")
+        .filter_map(|(_, value)| value.parse().ok())
+        .collect();
+    let (user_id, role, now) = (user.user_id, user.role, app.clock.unix());
+    let actor = Actor::User { id: user_id, role };
+    let changed = app
+        .db
+        .write(move |tx| {
+            crate::notifications::set_switches(tx, user_id, &on, actor, now)
+                .map_err(AuthError::from)
+        })
+        .await;
+    match changed {
+        Ok(_) => page(&app, &user, None, Some("Mail settings saved.")).await,
         Err(error) => server_error(&error),
     }
 }

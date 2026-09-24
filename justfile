@@ -18,6 +18,21 @@ dev:
     exec watchexec --restart --watch src --watch templates --watch static --watch migrations \
         --watch Cargo.toml -- cargo run --features dev -- serve
 
+# Run a kohaku command against the `just dev` instance: just kohaku admin create --email you@example.org
+[positional-arguments]
+kohaku *args:
+    #!/bin/sh
+    set -eu
+    if [ ! -f .env.dev ]; then
+        echo "no .env.dev yet: run \`just dev\` once first" >&2
+        exit 1
+    fi
+    set -a
+    . ./.env.dev
+    set +a
+    export KOHAKU_BASE_URL=http://localhost:8080
+    exec cargo run --quiet --features dev -- "$@"
+
 # Build the image `dakes/kohaku:0` (the tag docker-compose.yml runs) for amd64 or arm64
 image arch="amd64":
     #!/bin/sh

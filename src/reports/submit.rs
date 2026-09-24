@@ -305,13 +305,23 @@ async fn process(
         return Outcome::Busy;
     };
     let (project_id, now) = (project.id, app.clock.unix());
-    let inserted = app
-        .db
-        .write(move |tx| {
-            let _permit = permit;
-            super::insert(tx, project_id, &source, &report, now)
-        })
-        .await;
+    let (wakeup, urls) = (app.outbox.clone(), app.urls.clone());
+    let inserted =
+        app.db
+            .write(move |tx| {
+                let _permit = permit;
+                let number = super::insert(tx, project_id, &source, &report, now)?;
+                crate::notifications::reports_waiting(tx, &wakeup, &urls, project_id, now)
+                    .map_err(|error| match error {
+                        crate::mail::outbox::EnqueueError::Database(error) => error.into(),
+                        // Account recipients are never refused; roll back rather than lose it.
+                        crate::mail::outbox::EnqueueError::InvalidRecipient => {
+                            InsertError::Database(DbFailure(None))
+                        }
+                    })?;
+                Ok(number)
+            })
+            .await;
     match inserted {
         Ok(_) => Outcome::Created,
         Err(InsertError::Capped(cap)) => Outcome::Capped(cap),

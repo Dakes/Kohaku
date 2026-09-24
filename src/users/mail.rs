@@ -20,6 +20,7 @@ pub static INVITE: MailKind = MailKind {
     token: true,
     lifetime: INVITE_LIFETIME,
     give_up: Some(expire_invitation),
+    sent: None,
 };
 
 pub static INVITE_ACCEPTED: MailKind = MailKind {
@@ -28,6 +29,7 @@ pub static INVITE_ACCEPTED: MailKind = MailKind {
     token: false,
     lifetime: SECURITY_LIFETIME,
     give_up: None,
+    sent: None,
 };
 
 /// A given-up invitation mail's link stops working: an address has at most one pending

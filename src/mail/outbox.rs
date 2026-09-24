@@ -52,7 +52,12 @@ pub struct MailKind {
     pub lifetime: i64,
     /// Stops the row's token or code from being accepted, in the give-up transaction.
     pub give_up: Option<fn(&Transaction<'_>, i64) -> rusqlite::Result<()>>,
+    /// Records that the row (by id) was sent at the given time, in the same transaction.
+    pub sent: Option<SentAction>,
 }
+
+/// Runs with the row's id and the time it was sent.
+pub type SentAction = fn(&Transaction<'_>, i64, i64) -> rusqlite::Result<()>;
 
 /// Every mail kind; later changes add theirs.
 pub const KINDS: &[&MailKind] = &[
@@ -61,6 +66,7 @@ pub const KINDS: &[&MailKind] = &[
     &crate::auth::mail::PASSWORD_CHANGED,
     &crate::users::mail::INVITE,
     &crate::users::mail::INVITE_ACCEPTED,
+    &crate::notifications::REPORTS_WAITING,
 ];
 
 /// Wakes the worker when a row is queued.
@@ -257,7 +263,14 @@ pub fn pick(tx: &Transaction<'_>, kinds: &[&'static MailKind], now: i64) -> rusq
         )
         .optional()?;
     match due {
-        Some(row) => Ok(Pick::Due(row)),
+        Some(row) => {
+            // What this attempt sends; a later update makes the `sent` hook send again.
+            tx.execute(
+                "UPDATE outbox SET attempted_revision = revision WHERE id = ?1",
+                [row.id],
+            )?;
+            Ok(Pick::Due(row))
+        }
         None => tx
             .query_row(
                 "SELECT min(next_attempt_at) FROM outbox WHERE outcome IS NULL",
@@ -283,18 +296,31 @@ pub fn record(
     outcome: Outcome,
     ended_at: i64,
 ) -> rusqlite::Result<()> {
-    let row: Option<(bool, u32, i64, i64)> = tx
+    let row: Option<(bool, u32, i64, i64, String)> = tx
         .query_row(
-            "SELECT token, attempts, queued_at, expires_at FROM outbox
+            "SELECT token, attempts, queued_at, expires_at, kind FROM outbox
              WHERE id = ?1 AND outcome IS NULL",
             [id],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
         )
         .optional()?;
-    let Some((token, attempts, queued_at, expires_at)) = row else {
+    let Some((token, attempts, queued_at, expires_at, kind)) = row else {
         return Ok(());
     };
     let attempts = attempts + 1;
+    if outcome == Outcome::Sent
+        && let Some(action) = find_kind(kinds, &kind).and_then(|k| k.sent)
+    {
+        action(tx, id, ended_at)?;
+    }
     match outcome {
         Outcome::Sent if token => {
             tx.execute("DELETE FROM outbox WHERE id = ?1", [id])?;

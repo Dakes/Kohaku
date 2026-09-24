@@ -14,11 +14,16 @@ CASCADE, project_id → projects CASCADE, PRIMARY KEY (user_id, project_id))`;
 (foundation D31.4).
 
 **D2. Coalescing.** In the submission's transaction, for each recipient: `UPDATE outbox SET
-body = :body WHERE kind = 'notify.reports_waiting' AND user_id = :u AND project_id = :p AND
+body = :body WHERE kind = 'notify_reports_waiting' AND user_id = :u AND project_id = :p AND
 unsent`; if no row changed, `INSERT` one with `next_attempt = max(now, last_sent_at + 600)`.
 The worker sets `notify_sent.last_sent_at` in the transaction that records the row as sent.
 Recipient selection is one query (admin ∪ granted maintainers, enabled, with a password,
 not opted out).
+
+**D4. Removal means giving up.** Opting out, a revoked grant and disabling give the unsent
+rows up through mail-outbox's one give-up function, which marks them `given_up` (they hold
+no token); retention deletes them. They are never sent, which is what "deleted unsent"
+guards.
 
 **D3. Opt-out deviation.** §4 put the switch in `project_members.notify`; the admin has no
 grant rows, so opt-outs are their own table (owner requirement: the admin gets mail).
@@ -27,8 +32,10 @@ grant rows, so opt-outs are their own table (owner requirement: the admin gets m
 
 - [The count in a delayed mail is at most as old as the last submission] → It is updated by
   every submission until sent.
-- [Updating an unsent row's body races with the worker] → The worker's result is written by
-  row id; an update after the attempt started only changes a row about to be recorded as sent.
+- [Updating an unsent row's body races with the worker] → Each update bumps the row's
+  `revision`; the attempt records the revision it sent (`attempted_revision`, set by `pick`).
+  When the row is recorded as sent with a newer revision, the `sent` hook queues a copy with
+  the new count 10 minutes on, so no report goes unannounced.
 
 ## Migration Plan
 

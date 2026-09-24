@@ -149,7 +149,16 @@ pub fn set_grants(
             params![user_id, project_id],
         )?;
     }
-    let changed = granted_ids(tx, user_id)? != before;
+    let after = granted_ids(tx, user_id)?;
+    // A revoked grant takes the project's unsent mail and opt-out with it.
+    for &project_id in before.iter().filter(|id| !after.contains(id)) {
+        crate::notifications::drop_unsent(tx, user_id, project_id)?;
+        tx.execute(
+            "DELETE FROM notify_optouts WHERE user_id = ?1 AND project_id = ?2",
+            params![user_id, project_id],
+        )?;
+    }
+    let changed = after != before;
     if changed {
         audit(tx, actor, Action::UserGrants, Target::User(user_id), now)?;
     }
