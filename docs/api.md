@@ -65,7 +65,7 @@ Code sending and checking share a budget of 20 requests an hour per network.
 Only public reports are listed: open, in progress, closed and fixed. A report waiting for
 review, rejected as spam or hidden answers 404, like one that does not exist.
 
-`GET {base}/api/v1/reports?status=open&kind=bug&cursor=…` → `200`
+`GET {base}/api/v1/reports?status=open&sort=wanted&kind=bug&cursor=…` → `200`
 
 ```json
 {
@@ -87,10 +87,14 @@ review, rejected as spam or hidden answers 404, like one that does not exist.
 ```
 
 - `status`: `open` (default), `in_progress`, `closed` or `fixed`; anything else is 400.
+- `sort`: optional, only `wanted`: by +1 count, then number, both descending; only for
+  `open` and `in_progress` of a project with +1 votes on, else 400. Counts change while you
+  page, so in this order a report may appear twice or be skipped.
 - `kind`: `bug` or `feature`, optional.
 - `cursor`: the `next` of the previous page; `null` means there is no further page. Pages
   hold 50 reports: open, in progress and closed by number, newest first; fixed by when they
-  were fixed, newest first. A report never appears twice while you page.
+  were fixed, newest first. A report never appears twice while you page (except with
+  `sort=wanted`).
 - `close_reason` is set only for closed reports; `plus_one_count` is `null` when the
   project has +1 votes off. A fixed feature request is shown as "Implemented" on the pages;
   its `status` is `fixed` too.
@@ -103,6 +107,9 @@ be attached through the web form.
 ## Get a challenge
 
 `GET {base}/api/v1/challenge?purpose=submit` → `200 {"challenge": "<text>"}`
+
+`purpose` is `submit`, `email_code` (see above) or `plus_one` with `&report=<number>` for a
++1 on that report; any other combination is 400.
 
 ## Proof of work
 
@@ -131,6 +138,18 @@ restart invalidates outstanding ones (you then get `pow_invalid` and a new chall
 - `kind`: optional, `bug` (default) or `feature` where the project takes feature requests.
 
 Success is `202 {}`. The report is private until a maintainer reviews it.
+
+## +1 a report
+
+Where the project has +1 votes on, an open or in-progress report takes one +1 per network
+(an IPv4 address or an IPv6 /56) per day. Solve a `plus_one` challenge for the report
+(**17 zero bits**; otherwise as above), then:
+
+`POST {base}/api/v1/reports/{number}/plus-one` with `{"pow": "<challenge>.<n>"}` →
+`200 {"plus_one_count": 4}`
+
+A repeated +1 from the same network answers the unchanged count. Any other report, status
+or project is 404. A network may post 30 +1s an hour, across all projects.
 
 ## Example client (Python 3, standard library only)
 

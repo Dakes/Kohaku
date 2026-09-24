@@ -40,6 +40,15 @@ impl Tab {
     }
 }
 
+/// A list order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    /// Each tab's own order: by number, or Fixed by when it was fixed.
+    Newest,
+    /// By "+1" count, then number, on the Open and In progress tabs (plus-one).
+    Wanted,
+}
+
 /// A report as the public may see it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicReport {
@@ -83,20 +92,22 @@ pub struct Page {
 pub enum Cursor {
     Number(i64),
     Changed(i64, i64),
+    /// A most-wanted position: count, then number.
+    Wanted(i64, i64),
 }
 
 impl Cursor {
     fn encode(self) -> String {
         match self {
             Cursor::Number(number) => URL_SAFE_NO_PAD.encode(number.to_be_bytes()),
-            Cursor::Changed(at, number) => {
-                URL_SAFE_NO_PAD.encode([at.to_be_bytes(), number.to_be_bytes()].concat())
+            Cursor::Changed(first, number) | Cursor::Wanted(first, number) => {
+                URL_SAFE_NO_PAD.encode([first.to_be_bytes(), number.to_be_bytes()].concat())
             }
         }
     }
 
-    /// The cursor of `tab` in `text`; `None` for anything malformed.
-    pub fn decode(tab: Tab, text: &str) -> Option<Cursor> {
+    /// The cursor of `tab` in `sort` in `text`; `None` for anything malformed.
+    pub fn decode(tab: Tab, sort: Sort, text: &str) -> Option<Cursor> {
         if text.len() > 22 {
             return None;
         }
@@ -104,9 +115,14 @@ impl Cursor {
         let int = |range: std::ops::Range<usize>| -> Option<i64> {
             Some(i64::from_be_bytes(bytes.get(range)?.try_into().ok()?))
         };
-        match (tab, bytes.len()) {
-            (Tab::Fixed, 16) => Some(Cursor::Changed(int(0..8)?, int(8..16)?)),
-            (Tab::Open | Tab::InProgress | Tab::Closed, 8) => Some(Cursor::Number(int(0..8)?)),
+        match (tab, sort, bytes.len()) {
+            (Tab::Open | Tab::InProgress, Sort::Wanted, 16) => {
+                Some(Cursor::Wanted(int(0..8)?, int(8..16)?))
+            }
+            (Tab::Fixed, Sort::Newest, 16) => Some(Cursor::Changed(int(0..8)?, int(8..16)?)),
+            (Tab::Open | Tab::InProgress | Tab::Closed, Sort::Newest, 8) => {
+                Some(Cursor::Number(int(0..8)?))
+            }
             _ => None,
         }
     }
@@ -128,24 +144,33 @@ fn report_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<PublicReport> {
     })
 }
 
-/// One page of `tab` in project `project_id`, optionally of one kind, after `cursor`.
+/// One page of `tab` in `sort` in project `project_id`, optionally of one kind, after
+/// `cursor`. The caller allows [`Sort::Wanted`] only on Open and In progress of a project
+/// with +1 on.
 pub fn list(
     conn: &Connection,
     project_id: i64,
     tab: Tab,
+    sort: Sort,
     kind: Option<&str>,
     cursor: Option<Cursor>,
 ) -> rusqlite::Result<Page> {
     let limit = i64::try_from(PAGE_SIZE + 1).expect("a small page size");
-    let (order, after) = match tab {
-        Tab::Fixed => (
+    let (order, after) = match (tab, sort) {
+        (_, Sort::Wanted) => (
+            "r.plus_one_count DESC, r.number DESC",
+            "(?4 IS NULL OR (r.plus_one_count, r.number) < (?4, ?5))",
+        ),
+        (Tab::Fixed, Sort::Newest) => (
             "r.status_changed_at DESC, r.number DESC",
             "(?4 IS NULL OR (r.status_changed_at, r.number) < (?4, ?5))",
         ),
         _ => ("r.number DESC", "(?5 IS NULL OR r.number < ?5)"),
     };
-    let (at, number) = match cursor {
-        Some(Cursor::Changed(at, number)) => (Some(at), Some(number)),
+    let (first, number) = match cursor {
+        Some(Cursor::Changed(first, number) | Cursor::Wanted(first, number)) => {
+            (Some(first), Some(number))
+        }
         Some(Cursor::Number(number)) => (None, Some(number)),
         None => (None, None),
     };
@@ -157,15 +182,17 @@ pub fn list(
              ORDER BY {order} LIMIT ?6"
         ))?
         .query_map(
-            params![project_id, tab.as_str(), kind, at, number, limit],
+            params![project_id, tab.as_str(), kind, first, number, limit],
             report_of,
         )?
         .collect::<rusqlite::Result<_>>()?;
     let next = if items.len() > PAGE_SIZE {
         items.truncate(PAGE_SIZE);
         items.last().map(|last| {
-            match tab {
-                Tab::Fixed => Cursor::Changed(last.status_changed_at, last.number),
+            match (tab, sort) {
+                // Callers sort by count only with +1 on, where every row has one.
+                (_, Sort::Wanted) => Cursor::Wanted(last.plus_one_count.unwrap_or(0), last.number),
+                (Tab::Fixed, Sort::Newest) => Cursor::Changed(last.status_changed_at, last.number),
                 _ => Cursor::Number(last.number),
             }
             .encode()
@@ -250,6 +277,19 @@ pub fn screenshot(
     .optional()
 }
 
+/// The id of report `number` if it takes "+1": public, open or in progress, in a project
+/// with +1 on; `None` for any other report alike (plus-one: Counting).
+pub fn votable(conn: &Connection, project_id: i64, number: i64) -> rusqlite::Result<Option<i64>> {
+    conn.query_row(
+        "SELECT r.id FROM public_reports r JOIN projects p ON p.id = r.project_id
+         WHERE r.project_id = ?1 AND r.number = ?2 AND r.status IN ('open', 'in_progress')
+           AND p.plus_one_enabled",
+        params![project_id, number],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
 /// Whether the project's pages tell bugs and feature requests apart: it takes feature
 /// requests, or has a public one.
 pub fn shows_kinds(conn: &Connection, project_id: i64) -> rusqlite::Result<bool> {
@@ -268,14 +308,51 @@ mod tests {
     #[test]
     fn cursors_round_trip_and_reject_everything_else() {
         let number = Cursor::Number(120);
-        assert_eq!(Cursor::decode(Tab::Open, &number.encode()), Some(number));
+        assert_eq!(
+            Cursor::decode(Tab::Open, Sort::Newest, &number.encode()),
+            Some(number)
+        );
         let changed = Cursor::Changed(1_800_000_000, 7);
-        assert_eq!(Cursor::decode(Tab::Fixed, &changed.encode()), Some(changed));
-        assert_eq!(Cursor::decode(Tab::Fixed, &number.encode()), None);
-        assert_eq!(Cursor::decode(Tab::Open, &changed.encode()), None);
+        assert_eq!(
+            Cursor::decode(Tab::Fixed, Sort::Newest, &changed.encode()),
+            Some(changed)
+        );
+        assert_eq!(
+            Cursor::decode(Tab::Fixed, Sort::Newest, &number.encode()),
+            None
+        );
+        assert_eq!(
+            Cursor::decode(Tab::Open, Sort::Newest, &changed.encode()),
+            None
+        );
         for bad in ["", "%00%ff", "AAAA", "AAAAAAAAAAA=", &"A".repeat(10_240)] {
-            assert_eq!(Cursor::decode(Tab::Open, bad), None, "{bad:?}");
+            assert_eq!(
+                Cursor::decode(Tab::Open, Sort::Newest, bad),
+                None,
+                "{bad:?}"
+            );
         }
+        let wanted = Cursor::Wanted(40, 5);
+        assert_eq!(
+            Cursor::decode(Tab::Open, Sort::Wanted, &wanted.encode()),
+            Some(wanted)
+        );
+        assert_eq!(
+            Cursor::decode(Tab::InProgress, Sort::Wanted, &wanted.encode()),
+            Some(wanted)
+        );
+        assert_eq!(
+            Cursor::decode(Tab::Fixed, Sort::Wanted, &wanted.encode()),
+            None
+        );
+        assert_eq!(
+            Cursor::decode(Tab::Closed, Sort::Wanted, &wanted.encode()),
+            None
+        );
+        assert_eq!(
+            Cursor::decode(Tab::Open, Sort::Wanted, &number.encode()),
+            None
+        );
         assert_eq!(Tab::parse("pending"), None);
         assert_eq!(Tab::parse("spam"), None);
         assert_eq!(Tab::parse("hidden"), None);

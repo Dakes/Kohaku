@@ -27,6 +27,11 @@ pub const USED_CAP: usize = 200_000;
 /// phone profile): median 0.64 s, p95 2.23 s, max 3.63 s; 20 bits would double that.
 pub const SUBMIT_DIFFICULTY: u8 = 19;
 
+/// Leading zero bits a `plus_one` solution needs: a quarter of `submit`'s work, so,
+/// extrapolated from its measurement, a median of 0.16 s and a p95 of 0.56 s; a vote is
+/// lighter than a report but still costs every voter something.
+pub const PLUS_ONE_DIFFICULTY: u8 = 17;
+
 pub const NONCE_BYTES: usize = 16;
 const SIGNED_BYTES: usize = 1 + 8 + 8 + NONCE_BYTES + 1 + 8;
 const CHALLENGE_BYTES: usize = SIGNED_BYTES + KEY_BYTES;
@@ -37,6 +42,8 @@ pub enum PowPurpose {
     Submit,
     /// Sending an email code (reporter-verification): the same cost as a submission.
     EmailCode,
+    /// A "+1", bound to the report number (plus-one).
+    PlusOne,
 }
 
 impl PowPurpose {
@@ -44,6 +51,7 @@ impl PowPurpose {
         match self {
             PowPurpose::Submit => 1,
             PowPurpose::EmailCode => 2,
+            PowPurpose::PlusOne => 3,
         }
     }
 
@@ -51,6 +59,7 @@ impl PowPurpose {
     pub fn difficulty(self) -> u8 {
         match self {
             PowPurpose::Submit | PowPurpose::EmailCode => SUBMIT_DIFFICULTY,
+            PowPurpose::PlusOne => PLUS_ONE_DIFFICULTY,
         }
     }
 
@@ -59,6 +68,7 @@ impl PowPurpose {
         match text {
             "submit" => Some(PowPurpose::Submit),
             "email_code" => Some(PowPurpose::EmailCode),
+            "plus_one" => Some(PowPurpose::PlusOne),
             _ => None,
         }
     }

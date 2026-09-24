@@ -44,6 +44,8 @@ pub struct App {
     pub pow: crate::reports::pow::Pow,
     /// Keys of email codes and verified-email tokens.
     pub verify: crate::verify::VerifyKeys,
+    /// The "+1" epoch key (plus-one).
+    pub plus_one: crate::reports::plus_one::EpochKey,
     /// The image job bound (screenshots).
     pub image_jobs: crate::screenshots::ImageJobs,
     /// Screenshot quotas in MiB: per project, per instance.
@@ -73,6 +75,7 @@ impl App {
             secret: Arc::new(config.secret.clone()),
             pow: crate::reports::pow::Pow::new()?,
             verify: crate::verify::VerifyKeys::new()?,
+            plus_one: crate::reports::plus_one::EpochKey::new()?,
             image_jobs: crate::screenshots::ImageJobs::default(),
             screenshot_quota_mib: config.screenshot_quota_mib,
             password_checks: std::sync::atomic::AtomicU64::new(0),

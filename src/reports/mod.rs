@@ -3,6 +3,7 @@
 
 pub mod moderate;
 pub mod pages;
+pub mod plus_one;
 pub mod pow;
 pub mod public;
 pub mod submit;
@@ -208,6 +209,27 @@ impl From<rusqlite::Error> for InsertError {
 pub struct Inserted {
     pub id: i64,
     pub number: i64,
+}
+
+/// Adds a vote row unless the voter has one for this report, and raises the count only
+/// when it did (plus-one: Counting); the count after.
+pub fn add_vote(
+    tx: &Transaction<'_>,
+    report_id: i64,
+    voter: &[u8; KEY_BYTES],
+    epoch: i64,
+) -> rusqlite::Result<i64> {
+    let added = tx.execute(
+        "INSERT OR IGNORE INTO plus_ones (report_id, voter_hash, epoch) VALUES (?1, ?2, ?3)",
+        params![report_id, voter.as_slice(), epoch],
+    )?;
+    let raise = if added == 1 { 1 } else { 0 };
+    tx.query_row(
+        "UPDATE reports SET plus_one_count = plus_one_count + ?2 WHERE id = ?1
+         RETURNING plus_one_count",
+        params![report_id, raise],
+        |row| row.get(0),
+    )
 }
 
 /// Takes the project's next number and inserts the pending report only while both caps

@@ -1,9 +1,25 @@
 {% extends "base.html" %}
 {% block title %}#{{ number }} {{ title }}{% endblock %}
+{% block scripts %}
+{%- if let Some(vote) = vote %}
+<script src="{{ vote.submit_script }}" defer></script>
+{%- endif %}
+{%- endblock %}
 {% block content %}
 <p><a href="{{ base }}/">{{ name }}</a></p>
 <h1>#{{ number }} {{ title }}</h1>
-<p>{% if kinds %}<span class="kind kind-{{ kind }}">{{ kind_label }}</span> {% endif %}<span class="status">{{ status_label }}</span> · reported {{ created }}</p>
+<p>{% if kinds %}<span class="kind kind-{{ kind }}">{{ kind_label }}</span> {% endif %}<span class="status">{{ status_label }}</span> · reported {{ created }}{% if let Some(count) = plus_ones %} · <span class="plus-ones">+{{ count }}</span>{% endif %}</p>
+{%- if let Some(vote) = vote %}
+{%- if let Some(error) = error %}
+<p class="error" role="alert">{{ error }}</p>
+{%- endif %}
+<form method="post" action="{{ base }}/r/{{ number }}/plus-one" class="inline plus-one" data-challenge="{{ vote.challenge }}" data-difficulty="{{ vote.difficulty }}" data-worker="{{ vote.worker_script }}" data-solve="submit">
+<input type="hidden" name="pow" value="">
+<button type="submit" disabled>+1: this affects me too</button>
+<span class="pow-status notice" role="status"></span>
+</form>
+<noscript><p class="notice">"+1" needs JavaScript: it does a moment of work in your browser to keep counts honest.</p></noscript>
+{%- endif %}
 {%- if let Some(reason) = close_reason %}
 <p class="notice">Closed: {{ reason }}</p>
 {%- endif %}

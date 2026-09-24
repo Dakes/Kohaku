@@ -198,7 +198,9 @@ struct SendForm {
 }
 
 /// Reads a form body after the cheap checks; `Err` is the answer.
-async fn form_body<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, Box<Response>> {
+pub(crate) async fn form_body<T: serde::de::DeserializeOwned>(
+    request: Request,
+) -> Result<T, Box<Response>> {
     let (parts, body) = request.into_parts();
     let Some(bytes) = read_body(body).await else {
         return Err(Box::new(StatusCode::PAYLOAD_TOO_LARGE.into_response()));
@@ -496,7 +498,9 @@ pub async fn verify_json(
 }
 
 /// Reads a JSON body after the cheap checks; `Err` is the JSON answer.
-async fn json_body<T: serde::de::DeserializeOwned>(request: Request) -> Result<T, Box<Response>> {
+pub(crate) async fn json_body<T: serde::de::DeserializeOwned>(
+    request: Request,
+) -> Result<T, Box<Response>> {
     let (parts, body) = request.into_parts();
     let Some(bytes) = read_body(body).await else {
         return Err(Box::new(StatusCode::PAYLOAD_TOO_LARGE.into_response()));

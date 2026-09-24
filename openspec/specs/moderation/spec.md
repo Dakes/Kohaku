@@ -109,7 +109,8 @@ Relative to the project base:
 
 Lists SHALL use keyset pagination with a base64url `cursor` of the last row's key: open, in
 progress and closed by number descending; fixed by status-change time descending, then
-number. A malformed cursor or unknown `status` or `kind` value SHALL get 400. Pages are
+number, or by `sort=wanted` as the plus-one capability defines. A malformed cursor or unknown
+`status`, `kind` or `sort` value SHALL get 400. Pages are
 `no-cache` (http-security).
 
 #### Scenario: Paging while reports change

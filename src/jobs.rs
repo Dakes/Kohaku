@@ -1,6 +1,6 @@
-//! Background work: one scheduler task for the limiter sweep, the counter flush and
-//! retention (data-storage: Retention job, Secure deletion and WAL checkpoints; change
-//! foundation D20).
+//! Background work: one scheduler task for the limiter sweep, the counter flush, the
+//! "+1" epoch and retention (data-storage: Retention job, Secure deletion and WAL
+//! checkpoints; change foundation D20, plus-one D2).
 
 use std::fs;
 use std::io;
@@ -35,6 +35,10 @@ pub const TMP_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 pub enum Job {
     Sweep,
     Retention,
+    /// At startup: deletes the votes of every epoch but the startup key's.
+    PlusOnePurge,
+    /// Replaces the "+1" epoch key, every [`crate::reports::plus_one::EPOCH`].
+    PlusOneRotate,
 }
 
 /// When each job is next due; pure, so tests drive it with any instants.
@@ -42,14 +46,19 @@ pub enum Job {
 pub struct Schedule {
     next_sweep: Instant,
     next_retention: Instant,
+    next_epoch: Instant,
+    /// Whether the first epoch job, the startup purge, is done.
+    epoch_started: bool,
 }
 
 impl Schedule {
-    /// Retention is due at once (after startup), the sweep a minute later.
+    /// Retention and the epoch are due at once (after startup), the sweep a minute later.
     pub fn new(start: Instant) -> Schedule {
         Schedule {
             next_sweep: start + SWEEP_EVERY,
             next_retention: start,
+            next_epoch: start,
+            epoch_started: false,
         }
     }
 
@@ -68,11 +77,24 @@ impl Schedule {
                 self.next_retention += RETENTION_EVERY;
             }
         }
+        if now >= self.next_epoch {
+            let first = !std::mem::replace(&mut self.epoch_started, true);
+            jobs.push(if first {
+                Job::PlusOnePurge
+            } else {
+                Job::PlusOneRotate
+            });
+            while self.next_epoch <= now {
+                self.next_epoch += crate::reports::plus_one::EPOCH;
+            }
+        }
         jobs
     }
 
     pub fn next_wake(&self) -> Instant {
-        self.next_sweep.min(self.next_retention)
+        self.next_sweep
+            .min(self.next_retention)
+            .min(self.next_epoch)
     }
 }
 
@@ -99,6 +121,13 @@ pub async fn run(
                         _ = stop.changed() => return,
                     }
                 }
+                Job::PlusOnePurge | Job::PlusOneRotate => {
+                    let rotate = job == Job::PlusOneRotate;
+                    tokio::select! {
+                        () = plus_one_epoch(&app, rotate) => {}
+                        _ = stop.changed() => return,
+                    }
+                }
             }
         }
         let wake = tokio::time::Instant::from_std(schedule.next_wake());
@@ -106,6 +135,25 @@ pub async fn run(
             () = tokio::time::sleep_until(wake) => {}
             _ = stop.changed() => return,
         }
+    }
+}
+
+/// Replaces the "+1" epoch key (or, at startup, keeps it) and deletes the votes of every
+/// other epoch in the same transaction.
+pub async fn plus_one_epoch(app: &AppState, rotate: bool) {
+    let state = Arc::clone(app);
+    let done = app
+        .db
+        .write(move |tx| {
+            if rotate {
+                state.plus_one.rotate(tx)
+            } else {
+                Ok(state.plus_one.purge(tx)?)
+            }
+        })
+        .await;
+    if let Err(failure) = done {
+        tracing::error!("the +1 epoch step failed: {failure}");
     }
 }
 
@@ -246,7 +294,7 @@ mod tests {
     fn retention_after_startup_and_hourly_sweep_every_minute() {
         let start = Instant::now();
         let mut schedule = Schedule::new(start);
-        assert_eq!(schedule.due(start), [Job::Retention]);
+        assert_eq!(schedule.due(start), [Job::Retention, Job::PlusOnePurge]);
         assert_eq!(schedule.next_wake(), start + SWEEP_EVERY);
         let mut retentions = 1;
         let mut sweeps = 0;
@@ -256,6 +304,7 @@ mod tests {
                 match job {
                     Job::Sweep => sweeps += 1,
                     Job::Retention => retentions += 1,
+                    Job::PlusOnePurge | Job::PlusOneRotate => panic!("the epoch lasts a day"),
                 }
             }
         }
@@ -265,5 +314,12 @@ mod tests {
         let late = start + Duration::from_secs(10 * 60 * 60);
         assert_eq!(schedule.due(late), [Job::Sweep, Job::Retention]);
         assert!(schedule.next_wake() > late);
+        let day = start + crate::reports::plus_one::EPOCH;
+        assert_eq!(
+            schedule.due(day),
+            [Job::Sweep, Job::Retention, Job::PlusOneRotate]
+        );
+        let next_day = day + crate::reports::plus_one::EPOCH;
+        assert!(schedule.due(next_day).contains(&Job::PlusOneRotate));
     }
 }

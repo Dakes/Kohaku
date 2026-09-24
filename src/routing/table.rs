@@ -995,7 +995,7 @@ struct Public {
 /// The public project routes: lists and report pages, the report form, and the JSON
 /// API (report-submission; moderation; change report-submission D6, moderation D6).
 fn submission_routes() -> Vec<Route> {
-    use crate::reports::{pages, submit, verification};
+    use crate::reports::{pages, plus_one, submit, verification};
     let routes = [
         Public {
             path: "/",
@@ -1051,6 +1051,19 @@ fn submission_routes() -> Vec<Route> {
             csp: Csp::Screenshot,
         },
         Public {
+            path: "/r/{number}/plus-one",
+            main: "/p/{slug}/r/{number}/plus-one",
+            example: "/r/1/plus-one",
+            methods: || post(plus_one::vote_form),
+            page: true,
+            cache: CacheClass::NoStore,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::PlusOne],
+            body: BodyClass::Default,
+            csp: Csp::Release,
+        },
+        Public {
             path: "/received",
             main: "/p/{slug}/received",
             example: "/received",
@@ -1086,6 +1099,19 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::PublicRead,
             headerless: Headerless::Exempt,
             rate: &[RateClass::Read, RateClass::Submit],
+            body: BodyClass::Default,
+            csp: Csp::Release,
+        },
+        Public {
+            path: "/api/v1/reports/{number}/plus-one",
+            main: "/p/{slug}/api/v1/reports/{number}/plus-one",
+            example: "/api/v1/reports/1/plus-one",
+            methods: || post(plus_one::vote_json),
+            page: false,
+            cache: CacheClass::NoStore,
+            cors: Cors::None,
+            headerless: Headerless::Exempt,
+            rate: &[RateClass::PlusOne],
             body: BodyClass::Default,
             csp: Csp::Release,
         },

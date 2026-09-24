@@ -12,11 +12,16 @@
 {%- endif %}
 {%- endfor %}
 </nav>
+{%- if sorts %}
+<p class="notice">Order:
+{%- if wanted %} <a href="{{ base }}/?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">newest</a>, <strong>most wanted</strong>{% else %} <strong>newest</strong>, <a href="{{ base }}/?status={{ status }}&amp;sort=wanted{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">most wanted</a>{% endif %}
+</p>
+{%- endif %}
 {%- if kinds %}
 <p class="notice">Show:
-{%- if kind.is_none() %} <strong>all</strong>{% else %} <a href="{{ base }}/?status={{ status }}">all</a>{% endif %},
-{%- if kind == Some("bug") %} <strong>bugs</strong>{% else %} <a href="{{ base }}/?status={{ status }}&amp;kind=bug">bugs</a>{% endif %},
-{%- if kind == Some("feature") %} <strong>feature requests</strong>{% else %} <a href="{{ base }}/?status={{ status }}&amp;kind=feature">feature requests</a>{% endif %}
+{%- if kind.is_none() %} <strong>all</strong>{% else %} <a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}">all</a>{% endif %},
+{%- if kind == Some("bug") %} <strong>bugs</strong>{% else %} <a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}&amp;kind=bug">bugs</a>{% endif %},
+{%- if kind == Some("feature") %} <strong>feature requests</strong>{% else %} <a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}&amp;kind=feature">feature requests</a>{% endif %}
 </p>
 {%- endif %}
 {%- if rows.is_empty() %}
@@ -24,11 +29,11 @@
 {%- else %}
 <ul class="reports">
 {%- for row in rows %}
-<li><a href="{{ base }}/r/{{ row.number }}">#{{ row.number }} {{ row.title }}</a>{% if kinds %} <span class="kind kind-{{ row.kind }}">{{ row.kind_label }}</span>{% endif %} <span class="status">{{ row.status_label }}</span></li>
+<li><a href="{{ base }}/r/{{ row.number }}">#{{ row.number }} {{ row.title }}</a>{% if kinds %} <span class="kind kind-{{ row.kind }}">{{ row.kind_label }}</span>{% endif %} <span class="status">{{ row.status_label }}</span>{% if let Some(count) = row.plus_ones %} <span class="plus-ones">+{{ count }}</span>{% endif %}</li>
 {%- endfor %}
 </ul>
 {%- endif %}
 {%- if let Some(next) = next %}
-<p><a href="{{ base }}/?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}&amp;cursor={{ next }}">Older</a></p>
+<p><a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}&amp;cursor={{ next }}">{% if wanted %}More{% else %}Older{% endif %}</a></p>
 {%- endif %}
 {% endblock %}

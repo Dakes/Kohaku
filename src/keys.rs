@@ -33,6 +33,8 @@ pub enum Purpose {
     Otp,
     /// Verified-email tokens, under a per-boot key (reporter-verification).
     VerifiedEmail,
+    /// "+1" voter hashes, under the daily epoch key (plus-one).
+    PlusOne,
 }
 
 impl Purpose {
@@ -45,6 +47,7 @@ impl Purpose {
         Purpose::Source,
         Purpose::Otp,
         Purpose::VerifiedEmail,
+        Purpose::PlusOne,
     ];
 
     pub fn label(self) -> &'static str {
@@ -56,6 +59,7 @@ impl Purpose {
             Purpose::Source => "kohaku/source",
             Purpose::Otp => "kohaku/otp",
             Purpose::VerifiedEmail => "kohaku/verified-email",
+            Purpose::PlusOne => "kohaku/plus-one",
         }
     }
 }

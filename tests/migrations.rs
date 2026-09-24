@@ -377,6 +377,10 @@ const SHIPPED_SAMPLES: Samples = &[
              VALUES (zeroblob(16), 1, 640, 480, 3, x'524946')",
         ),
     ),
+    (
+        "plus_ones",
+        Some("INSERT INTO plus_ones (report_id, voter_hash, epoch) VALUES (1, zeroblob(32), 5)"),
+    ),
 ];
 
 /// Migrates a new database to each version k, inserts a sample row into every table,

@@ -311,6 +311,15 @@ the queue shrinks. Kohaku stores no email or IP address with a report.
 
 Apps can file reports through the JSON API; see [docs/api.md](docs/api.md).
 
+### +1 votes
+
+Where a project has **+1 votes** on (the default), visitors can press "+1" on open and
+in-progress reports to say they are affected too, and the Open and In progress lists can
+be ordered by "most wanted". Kohaku counts one +1 per network (an IPv4 address or an IPv6
+/56) per report per day, without storing who voted: it keeps a keyed hash under a key that
+exists only in memory and is replaced every day, when the old votes are deleted. The button
+needs JavaScript for a brief proof of work. Counts are a signal, not a guarantee.
+
 ### Screenshots
 
 Switch **screenshots** on in a project's settings to let reporters attach up to 3 PNG,

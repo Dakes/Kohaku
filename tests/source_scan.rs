@@ -257,7 +257,11 @@ fn a_raw_html_field_is_caught() {
 
 /// The modules serving public report routes: they read reports only through
 /// `reports::public` and the submission functions, never by naming a table.
-const PUBLIC_HANDLERS: &[&str] = &["src/reports/pages.rs", "src/reports/submit.rs"];
+const PUBLIC_HANDLERS: &[&str] = &[
+    "src/reports/pages.rs",
+    "src/reports/plus_one.rs",
+    "src/reports/submit.rs",
+];
 
 /// SQL naming a report table directly, or a public view outside `reports::public`.
 fn public_read_violations(file: &str, text: &str) -> Vec<String> {

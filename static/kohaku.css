@@ -222,3 +222,12 @@ section.note {
   height: auto;
   border: 1px solid var(--line);
 }
+
+.plus-ones {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+form.plus-one {
+  margin-bottom: 1rem;
+}

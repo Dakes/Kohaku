@@ -220,8 +220,9 @@ async fn route_table_matches_its_declarations() {
                 let RoutePath::Pattern(pattern) = route.path else {
                     panic!("{label}: a fallback is never exempt");
                 };
-                let json_write =
-                    pattern.ends_with("/api/v1/reports") || pattern.contains("/api/v1/otp/");
+                let json_write = pattern.ends_with("/api/v1/reports")
+                    || pattern.ends_with("/api/v1/reports/{number}/plus-one")
+                    || pattern.contains("/api/v1/otp/");
                 assert!(json_write || pattern == "/unsubscribe/{token}", "{label}");
                 if json_write {
                     assert_eq!(route.errors, ErrorFormat::Json, "{label}");
@@ -252,6 +253,12 @@ async fn route_table_matches_its_declarations() {
                         pattern.contains("/verify/") || pattern.contains("/otp/"),
                         "{label}"
                     );
+                }
+                RateClass::PlusOne => {
+                    let RoutePath::Pattern(pattern) = route.path else {
+                        panic!("{label}: a fallback counts nothing");
+                    };
+                    assert!(pattern.ends_with("/{number}/plus-one"), "{label}");
                 }
                 RateClass::Submit => {
                     let RoutePath::Pattern(pattern) = route.path else {
@@ -519,6 +526,7 @@ async fn caps_multipart_rate_and_unknown_hosts() {
                 let budget = match class {
                     RateClass::Login | RateClass::Submit => 10,
                     RateClass::Otp => 20,
+                    RateClass::PlusOne => 30,
                     RateClass::Reset => 5,
                     RateClass::Read => unreachable!(),
                 };

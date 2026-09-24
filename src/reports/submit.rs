@@ -543,7 +543,7 @@ const TOO_MANY_PENDING: &str =
     "Too many reports from your network are waiting for review. Try again later.";
 const POW_INVALID: &str =
     "The form expired or was already sent. It has been prepared again: send it once more.";
-const BUSY: &str = "The server is busy. Try again in a moment.";
+pub(crate) const BUSY: &str = "The server is busy. Try again in a moment.";
 
 #[derive(Deserialize, Default, Clone)]
 struct FormFields {
@@ -925,9 +925,11 @@ pub(crate) fn json_error(
 #[derive(Deserialize)]
 pub struct ChallengeQuery {
     purpose: Option<String>,
+    /// The report number of a `plus_one` challenge.
+    report: Option<String>,
 }
 
-/// `GET /api/v1/challenge?purpose=submit`.
+/// `GET /api/v1/challenge?purpose=submit|email_code|plus_one[&report=n]`.
 pub async fn challenge_json(
     State(app): State<AppState>,
     params: RawPathParams,
@@ -939,23 +941,40 @@ pub async fn challenge_json(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(failure) => return server_error(&failure),
     };
-    let purpose = match query.purpose.as_deref().and_then(PowPurpose::parse) {
-        Some(PowPurpose::Submit) => PowPurpose::Submit,
-        Some(PowPurpose::EmailCode) if public.project.settings.require_email => {
-            PowPurpose::EmailCode
+    let report = query.report.as_deref().and_then(super::pages::parse_number);
+    let challenge = match query.purpose.as_deref().and_then(PowPurpose::parse) {
+        Some(PowPurpose::Submit) if query.report.is_none() => {
+            challenge_for(&app, &public.project, PowPurpose::Submit)
+        }
+        Some(PowPurpose::EmailCode)
+            if public.project.settings.require_email && query.report.is_none() =>
+        {
+            challenge_for(&app, &public.project, PowPurpose::EmailCode)
+        }
+        Some(PowPurpose::PlusOne) if public.project.settings.plus_one_enabled => {
+            let Some(number) = report else {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_field",
+                    "A plus_one challenge needs the report number: report=n.",
+                    Some("report"),
+                    None,
+                );
+            };
+            super::plus_one::challenge(&app, public.project.id, number)
         }
         _ => {
             return json_error(
                 StatusCode::BAD_REQUEST,
                 "invalid_field",
-                "The purpose must be submit, or email_code where the project asks for an \
-                 address.",
+                "The purpose must be submit, email_code where the project asks for an \
+                 address, or plus_one with report=n where it takes +1.",
                 Some("purpose"),
                 None,
             );
         }
     };
-    match challenge_for(&app, &public.project, purpose) {
+    match challenge {
         Some(challenge) => Json(serde_json::json!({ "challenge": challenge })).into_response(),
         None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }

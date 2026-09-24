@@ -8,7 +8,7 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 
-use super::public::{self, Cursor, Page, PublicDetail, PublicReport, Shot, Tab};
+use super::public::{self, Cursor, Page, PublicDetail, PublicReport, Shot, Sort, Tab};
 use super::submit::{Public, json_error, redirect, resolve, server_error};
 use crate::db::migrate::DbFailure;
 use crate::markdown::{Html, Links, render_html};
@@ -21,18 +21,22 @@ use crate::time::{format_date, format_rfc3339};
 /// A list request as parsed; `None` answers 400.
 struct ListRequest {
     tab: Tab,
+    sort: Sort,
     kind: Option<&'static str>,
     cursor: Option<Cursor>,
 }
 
-/// A list query, each of `status`, `kind` and `cursor` at most once and nothing else.
-fn parse_list(fields: &[(String, String)]) -> Option<ListRequest> {
+/// A list query, each of `status`, `sort`, `kind` and `cursor` at most once and nothing
+/// else; `sort=wanted` only on Open and In progress of a project with +1 on.
+fn parse_list(fields: &[(String, String)], plus_one: bool) -> Option<ListRequest> {
     let mut status = None;
+    let mut sort = None;
     let mut kind = None;
     let mut cursor = None;
     for (name, value) in fields {
         let slot = match name.as_str() {
             "status" => &mut status,
+            "sort" => &mut sort,
             "kind" => &mut kind,
             "cursor" => &mut cursor,
             _ => return None,
@@ -45,6 +49,11 @@ fn parse_list(fields: &[(String, String)]) -> Option<ListRequest> {
         None => Tab::Open,
         Some(status) => Tab::parse(status)?,
     };
+    let sort = match sort {
+        None => Sort::Newest,
+        Some("wanted") if plus_one && matches!(tab, Tab::Open | Tab::InProgress) => Sort::Wanted,
+        Some(_) => return None,
+    };
     let kind = match kind {
         None => None,
         Some("bug") => Some("bug"),
@@ -53,13 +62,18 @@ fn parse_list(fields: &[(String, String)]) -> Option<ListRequest> {
     };
     let cursor = match cursor {
         None => None,
-        Some(text) => Some(Cursor::decode(tab, text)?),
+        Some(text) => Some(Cursor::decode(tab, sort, text)?),
     };
-    Some(ListRequest { tab, kind, cursor })
+    Some(ListRequest {
+        tab,
+        sort,
+        kind,
+        cursor,
+    })
 }
 
 /// A report number from the path: decimal, from 1, nothing else.
-fn parse_number(text: &str) -> Option<i64> {
+pub(crate) fn parse_number(text: &str) -> Option<i64> {
     if text.is_empty() || text.len() > 18 || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -114,10 +128,10 @@ async fn page_of(
     project_id: i64,
     request: &ListRequest,
 ) -> Result<(Page, bool), DbFailure> {
-    let (tab, kind, cursor) = (request.tab, request.kind, request.cursor);
+    let (tab, sort, kind, cursor) = (request.tab, request.sort, request.kind, request.cursor);
     app.db
         .read(move |conn| {
-            let page = public::list(conn, project_id, tab, kind, cursor)?;
+            let page = public::list(conn, project_id, tab, sort, kind, cursor)?;
             Ok::<_, rusqlite::Error>((page, public::shows_kinds(conn, project_id)?))
         })
         .await
@@ -168,6 +182,8 @@ struct Row {
     kind: String,
     kind_label: &'static str,
     status_label: &'static str,
+    /// The "+1" count, while the project has +1 on.
+    plus_ones: Option<i64>,
 }
 
 #[derive(Template)]
@@ -181,6 +197,9 @@ struct ListPage<'a> {
     tabs: Vec<TabLink>,
     status: &'static str,
     kind: Option<&'static str>,
+    /// The sort links, on tabs that can be sorted by "+1".
+    sorts: bool,
+    wanted: bool,
     rows: Vec<Row>,
     next: Option<String>,
 }
@@ -214,6 +233,19 @@ struct ReportPage<'a> {
     body_html: Html,
     notes: Vec<NoteView>,
     screenshots: Vec<ShotView>,
+    error: Option<&'static str>,
+    /// The "+1" count, while the project has +1 on.
+    plus_ones: Option<i64>,
+    /// The "+1" form, on open and in-progress reports.
+    vote: Option<VoteForm>,
+}
+
+/// The "+1" button with its proof-of-work challenge, solved in the background.
+struct VoteForm {
+    challenge: String,
+    difficulty: u8,
+    submit_script: &'static str,
+    worker_script: &'static str,
 }
 
 async fn project(
@@ -240,7 +272,8 @@ pub async fn list_page(
     if let Some(response) = redirect(&app, &public, uri) {
         return response;
     }
-    let Some(request) = parse_list(&query) else {
+    let plus_one = public.project.settings.plus_one_enabled;
+    let Some(request) = parse_list(&query, plus_one) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
     let (page, kinds) = match page_of(&app, public.project.id, &request).await {
@@ -256,6 +289,7 @@ pub async fn list_page(
             number: report.number,
             title: report.title,
             kind: report.kind,
+            plus_ones: report.plus_one_count,
         })
         .collect();
     html(&ListPage {
@@ -274,6 +308,8 @@ pub async fn list_page(
             .collect(),
         status: request.tab.as_str(),
         kind: request.kind,
+        sorts: plus_one && matches!(request.tab, Tab::Open | Tab::InProgress),
+        wanted: request.sort == Sort::Wanted,
         rows,
         next: page.next,
     })
@@ -298,6 +334,17 @@ pub async fn report_page(
     let Some(number) = number_param(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    report_response(&app, &public, number, None).await
+}
+
+/// The report page, with a message about a refused "+1" (then 400).
+pub(crate) async fn report_response(
+    app: &AppState,
+    public: &Public,
+    number: i64,
+    error: Option<&'static str>,
+) -> Response {
+    let app = app.clone();
     let (detail, kinds) = match detail_of(&app, public.project.id, number).await {
         Ok(Some(found)) => found,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
@@ -309,7 +356,23 @@ pub async fn report_page(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let report = &detail.report;
-    html(&ReportPage {
+    let votable =
+        report.plus_one_count.is_some() && matches!(report.status.as_str(), "open" | "in_progress");
+    let vote = if votable {
+        let Some(challenge) = super::plus_one::challenge(&app, public.project.id, report.number)
+        else {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        Some(VoteForm {
+            challenge,
+            difficulty: super::pow::PowPurpose::PlusOne.difficulty(),
+            submit_script: crate::assets::path("submit.js"),
+            worker_script: crate::assets::path("pow-worker.js"),
+        })
+    } else {
+        None
+    };
+    let mut response = html(&ReportPage {
         chrome: Chrome::new(),
         name: &public.project.settings.name,
         base: &public.base,
@@ -340,7 +403,17 @@ pub async fn report_page(
                 height: shot.height,
             })
             .collect(),
-    })
+        error,
+        plus_ones: report.plus_one_count,
+        vote,
+    });
+    if error.is_some() && response.status() == StatusCode::OK {
+        *response.status_mut() = StatusCode::BAD_REQUEST;
+        response
+            .extensions_mut()
+            .insert(crate::http::errors::OwnBody);
+    }
+    response
 }
 
 /// `GET /r/{n}/s/{id}`: a public report's screenshot, under its own sandbox CSP.
@@ -375,7 +448,7 @@ pub async fn screenshot(
     }
 }
 
-fn number_param(path: &[(String, String)]) -> Option<i64> {
+pub(crate) fn number_param(path: &[(String, String)]) -> Option<i64> {
     path.iter()
         .find(|(name, _)| name == "number")
         .and_then(|(_, value)| parse_number(value))
@@ -407,12 +480,13 @@ pub async fn list_json(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(failure) => return server_error(&failure),
     };
-    let Some(request) = parse_list(&query) else {
+    let Some(request) = parse_list(&query, public.project.settings.plus_one_enabled) else {
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_field",
-            "status must be open, in_progress, closed or fixed; kind bug or feature; \
-             cursor one returned by this list.",
+            "status must be open, in_progress, closed or fixed; kind bug or feature; sort \
+             wanted, on open and in_progress where the project takes +1; cursor one \
+             returned by this list.",
             None,
             None,
         );
