@@ -185,6 +185,52 @@ to use others (rootless Docker cannot publish ports below 1024).
 Everything lives in `./data` (database, backups) and `./caddy` (certificates) next to
 `docker-compose.yml`; back up or delete those folders to back up or delete the instance.
 
+## First start and users
+
+After the first `docker compose up -d`, create the admin account. The command prints a
+setup link that works once, for one hour; it is never mailed:
+
+```sh
+docker compose exec kohaku kohaku admin create --email you@example.org
+```
+
+Open the link, choose a password and set up two-factor login, which the admin must use.
+There is exactly one admin; the command refuses to make a second one.
+
+**Maintainers** join by invitation: under **Users**, enter their address and tick the
+projects they may work on. They get a mail with a link valid for 48 hours, choose a
+password and can sign in; you get a mail when an invitation is accepted. Pending
+invitations are listed there and can be revoked; inviting the same address again
+replaces the earlier invitation. A maintainer sees only the projects granted to them;
+change their projects on their page under **Users**. The same page disables an account
+(signing it out at once) and enables it again. **Users** also has the switch
+"Maintainers must use two-factor login", off at first: turning it on signs out every
+maintainer without it, who then needs a 2FA reset (below) to set it up.
+
+**Lost authenticator app:** for a maintainer, press **Reset 2FA** on their page and hand
+them the setup link it shows; for the admin (or anyone), on the server:
+
+```sh
+docker compose exec kohaku kohaku admin reset-2fa --email you@example.org
+```
+
+Either signs the account out, removes its two-factor login and recovery codes and makes
+a one-hour setup link, with which they choose a new password (and set up the app again
+where required).
+
+**Lost `KOHAKU_SECRET`:** two-factor login derives from it, so a backup only runs with
+the secret it was made with. With a lost secret, set a new one in `.env` and, with
+Kohaku stopped, run
+
+```sh
+docker compose stop kohaku
+docker compose run --rm kohaku kohaku admin rekey
+docker compose start kohaku
+```
+
+It signs everyone out, removes every two-factor login and prints, for each account that
+had one, its address and a setup link, one per line.
+
 ## Signing in
 
 The admin area is at `https://<main domain>/admin`, on the main domain only. One form
@@ -193,7 +239,8 @@ authenticator app (or a recovery code). Every failed sign-in gets the same messa
 whatever was wrong. Sessions end after 12 hours without use and after 7 days at the
 latest.
 
-**Two-factor login** is required for the admin and optional for maintainers. Turn it on
+**Two-factor login** is required for the admin and optional for maintainers, unless the
+admin requires it for them too. Turn it on
 under **Account**: scan the QR code with any authenticator app (FreeOTP+, Aegis, Google
 Authenticator, …) and type back a code. You then get 10 recovery codes, shown once; each
 works once in place of a code. Keep them somewhere safe. Turning two-factor login on
@@ -256,8 +303,8 @@ is no configuration file and no setting on the command line. Values are used exa
 written, never trimmed or corrected. On a problem Kohaku lists every broken setting and
 exits before touching the data directory. A required setting set to the empty string
 counts as missing. Commands other than `serve` read only what they need: `backup` and
-`admin unlock` only `KOHAKU_SECRET`, `admin reset-password` and `project create` also
-`KOHAKU_BASE_URL`.
+`admin unlock` only `KOHAKU_SECRET`; `project create` and the other `admin` commands
+(`reset-password`, `create`, `reset-2fa`, `rekey`) also `KOHAKU_BASE_URL`.
 
 | Setting | | Format |
 |---|---|---|

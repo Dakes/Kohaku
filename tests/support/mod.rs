@@ -148,8 +148,18 @@ impl Harness {
     }
 
     pub fn with(routes: Vec<Route>, changes: &[(&str, Option<&str>)]) -> Harness {
-        let config = serve_config(changes);
         let (dir, data) = data_dir();
+        Harness::at(dir, data, routes, changes)
+    }
+
+    /// A harness over an existing data directory, migrated as `serve` would.
+    pub fn at(
+        dir: TempDir,
+        data: DataDir,
+        routes: Vec<Route>,
+        changes: &[(&str, Option<&str>)],
+    ) -> Harness {
+        let config = serve_config(changes);
         let writer = open_and_prepare(&data, &config.secret, MIGRATIONS, 1_800_000_000).unwrap();
         let db = Arc::new(Db::new(writer, &data.database()).unwrap());
         let app = Arc::new(App::new(&config, db, kohaku::time::Clock::manual()).unwrap());

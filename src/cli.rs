@@ -18,6 +18,7 @@ use crate::logging::{self, Stream};
 use crate::projects::commands::{CreateArgs, ProjectCommandError};
 use crate::routing::urls::Urls;
 use crate::serve::{Listen, MailerChoice, ServeError, serve};
+use crate::users::commands::{UserCommandError, create_admin, rekey, reset_2fa};
 
 /// The version printed by `--version`; release tags must equal it (CI checks).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -36,6 +37,13 @@ Usage:
                             End an account's sign-in lock
   kohaku admin reset-password --email <address>
                             Print a one-hour password reset link for an account
+  kohaku admin create --email <address>
+                            Create the admin account and print its one-hour setup link
+  kohaku admin reset-2fa --email <address>
+                            Remove an account's two-factor login and print a setup link
+  kohaku admin rekey        After a lost KOHAKU_SECRET: accept the new one and print a
+                            setup link for every account that had two-factor login
+                            (server stopped)
   kohaku project create <slug> --name <name> [--host <host>]
                             Create a project, optionally with its custom domain
   kohaku --version          Print the version
@@ -79,6 +87,9 @@ pub enum Command {
     /// The email address as given; normalized when looked up.
     AdminUnlock(String),
     AdminResetPassword(String),
+    AdminCreate(String),
+    AdminReset2fa(String),
+    AdminRekey,
     ProjectCreate(CreateArgs),
 }
 
@@ -165,11 +176,20 @@ where
                 _ => Err(UsageError),
             }
         }
+        [name, subcommand, rest @ ..] if *name == "admin" && *subcommand == "rekey" => match rest {
+            [] => Ok(Invocation::Run(Command::AdminRekey)),
+            _ if command_help(rest) => Ok(Invocation::Help),
+            _ => Err(UsageError),
+        },
         [name, subcommand, rest @ ..] if *name == "admin" => {
             let command: fn(String) -> Command = if *subcommand == "unlock" {
                 Command::AdminUnlock
             } else if *subcommand == "reset-password" {
                 Command::AdminResetPassword
+            } else if *subcommand == "create" {
+                Command::AdminCreate
+            } else if *subcommand == "reset-2fa" {
+                Command::AdminReset2fa
             } else {
                 return Err(UsageError);
             };
@@ -235,7 +255,8 @@ pub enum CommandError {
     Unhealthy(Unhealthy),
     Account(AccountCommandError),
     Project(ProjectCommandError),
-    /// Writing the reset link to stdout failed.
+    User(UserCommandError),
+    /// Writing a link to stdout failed.
     Output(std::io::Error),
 }
 
@@ -251,6 +272,7 @@ impl fmt::Display for CommandError {
             CommandError::Unhealthy(error) => error.fmt(f),
             CommandError::Account(error) => error.fmt(f),
             CommandError::Project(error) => error.fmt(f),
+            CommandError::User(error) => error.fmt(f),
             CommandError::Output(error) => write!(f, "cannot write to stdout: {}", error.kind()),
         }
     }
@@ -323,10 +345,29 @@ where
             let urls = Urls::new(&config.base_url);
             let link = reset_password(data, &config.secret, &urls, &email, crate::time::now_unix())
                 .map_err(CommandError::Account)?;
-            stdout
-                .write_all(format!("{link}\n").as_bytes())
-                .and_then(|()| stdout.flush())
-                .map_err(CommandError::Output)
+            print_lines(stdout, &[link])
+        }
+        (Command::AdminCreate(email), Config::Links(config)) => {
+            let urls = Urls::new(&config.base_url);
+            let link = create_admin(data, &config.secret, &urls, &email, crate::time::now_unix())
+                .map_err(CommandError::User)?;
+            print_lines(stdout, &[link])
+        }
+        (Command::AdminReset2fa(email), Config::Links(config)) => {
+            let urls = Urls::new(&config.base_url);
+            let link = reset_2fa(data, &config.secret, &urls, &email, crate::time::now_unix())
+                .map_err(CommandError::User)?;
+            print_lines(stdout, &[link])
+        }
+        (Command::AdminRekey, Config::Links(config)) => {
+            let urls = Urls::new(&config.base_url);
+            let links = rekey(data, &config.secret, &urls, crate::time::now_unix())
+                .map_err(CommandError::User)?;
+            let lines: Vec<String> = links
+                .into_iter()
+                .map(|(email, link)| format!("{email}\t{link}"))
+                .collect();
+            print_lines(stdout, &lines)
         }
         (Command::ProjectCreate(args), Config::Links(config)) => crate::projects::commands::create(
             data,
@@ -341,12 +382,24 @@ where
             | Command::Backup(_)
             | Command::AdminUnlock(_)
             | Command::AdminResetPassword(_)
+            | Command::AdminCreate(_)
+            | Command::AdminReset2fa(_)
+            | Command::AdminRekey
             | Command::ProjectCreate(_),
             _,
         ) => {
             unreachable!("Config::load returns the configuration its command needs")
         }
     }
+}
+
+/// Writes each line and a line feed to stdout.
+fn print_lines(stdout: &mut dyn Write, lines: &[String]) -> Result<(), CommandError> {
+    lines
+        .iter()
+        .try_for_each(|line| stdout.write_all(format!("{line}\n").as_bytes()))
+        .and_then(|()| stdout.flush())
+        .map_err(CommandError::Output)
 }
 
 /// Completes on SIGTERM or SIGINT.
@@ -425,7 +478,16 @@ mod tests {
         for command in ["serve", "healthcheck", "backup", "restore"] {
             assert_eq!(p(&[command, "--help"]), Ok(Help), "{command} --help");
         }
-        for command in ["unlock", "reset-password"] {
+        assert_eq!(
+            p(&["admin", "create", "--email", "owner@example.org"]),
+            Ok(Run(Command::AdminCreate("owner@example.org".into())))
+        );
+        assert_eq!(
+            p(&["admin", "reset-2fa", "--email", "a@b.test"]),
+            Ok(Run(Command::AdminReset2fa("a@b.test".into())))
+        );
+        assert_eq!(p(&["admin", "rekey"]), Ok(Run(Command::AdminRekey)));
+        for command in ["unlock", "reset-password", "create", "reset-2fa", "rekey"] {
             assert_eq!(
                 p(&["admin", command, "--help"]),
                 Ok(Help),
@@ -498,6 +560,15 @@ mod tests {
             &["admin", "frobnicate"],
             &["admin", "reset-password"],
             &["admin", "reset_password", "--email", "a@b.test"],
+            &["admin", "create"],
+            &["admin", "create", "--email"],
+            &["admin", "create", "owner@example.org"],
+            &["admin", "create", "--email", "a@b.test", "--password", "x"],
+            &["admin", "reset-2fa"],
+            &["admin", "reset_2fa", "--email", "a@b.test"],
+            &["admin", "rekey", "extra"],
+            &["admin", "rekey", "--email", "a@b.test"],
+            &["admin", "Rekey"],
             &["project"],
             &["project", "--help"],
             &["project", "create"],
@@ -572,6 +643,9 @@ mod tests {
             "kohaku restore --list",
             "kohaku admin unlock --email <address>",
             "kohaku admin reset-password --email <address>",
+            "kohaku admin create --email <address>",
+            "kohaku admin reset-2fa --email <address>",
+            "kohaku admin rekey",
             "kohaku project create <slug> --name <name> [--host <host>]",
             "kohaku --version",
             "kohaku --help",

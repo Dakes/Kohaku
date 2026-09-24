@@ -130,6 +130,26 @@ for command in unlock reset-password; do
     [ ! -s "$work/admin.out" ] || fail "admin $command wrote to stdout"
 done
 
+# The first admin: `admin create` prints one setup link, which renders the setup form
+# with the enrollment QR code; a second admin is refused.
+compose exec -T kohaku kohaku admin create --email owner@smoke.test \
+    > "$work/create.out" 2> "$work/create.err" || fail "admin create: $(cat "$work/create.err")"
+[ "$(wc -l < "$work/create.out")" -eq 1 ] || fail "admin create printed $(wc -l < "$work/create.out") lines"
+setup=$(cat "$work/create.out")
+case "$setup" in
+    "https://$domain/admin/setup/"*) ;;
+    *) fail "admin create printed no setup link" ;;
+esac
+curl_main --dump-header "$work/setup.headers" --output "$work/setup" "$setup"
+grep -q '^HTTP/[0-9.]* 200' "$work/setup.headers" || fail "setup page status"
+grep -q '<svg class="qr"' "$work/setup" || fail "the setup page shows no QR code"
+if compose exec -T kohaku kohaku admin create --email other@smoke.test \
+    > "$work/create.out" 2> "$work/create.err"; then
+    fail "admin create made a second admin"
+fi
+grep -q 'an admin account exists already' "$work/create.err" || fail "admin create: $(cat "$work/create.err")"
+[ ! -s "$work/create.out" ] || fail "the refused admin create wrote to stdout"
+
 # A project created beside serve: its domain reaches the running server's host map, gets
 # a certificate from Caddy's local CA, and old main-host links follow it with a 308.
 project_host=bugs.smoke.test

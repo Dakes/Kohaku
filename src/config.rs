@@ -161,9 +161,11 @@ impl Config {
             Command::Backup(_) | Command::AdminUnlock(_) => {
                 reader.secret_only().map(Config::Secret)
             }
-            Command::AdminResetPassword(_) | Command::ProjectCreate(_) => {
-                reader.links().map(Config::Links)
-            }
+            Command::AdminResetPassword(_)
+            | Command::AdminCreate(_)
+            | Command::AdminReset2fa(_)
+            | Command::AdminRekey
+            | Command::ProjectCreate(_) => reader.links().map(Config::Links),
             Command::Restore(_) | Command::RestoreList | Command::Healthcheck => Some(Config::None),
         };
         match config {

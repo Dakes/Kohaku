@@ -150,8 +150,7 @@ pub async fn retention(
                 params![now, session::IDLE_SECONDS, session::ABSOLUTE_SECONDS],
             )?;
             tx.execute(
-                "DELETE FROM tokens
-                 WHERE purpose = 'reset' AND (used_at IS NOT NULL OR expires_at <= ?1)",
+                "DELETE FROM tokens WHERE used_at IS NOT NULL OR expires_at <= ?1",
                 [now],
             )?;
             tx.execute(

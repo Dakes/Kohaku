@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<p>Your password is set{% if !codes.is_empty() %} and two-factor login is on{% endif %}.
+Every earlier session of the account was signed out.</p>
+{%- if !codes.is_empty() %}
+<h2>Recovery codes</h2>
+<p>Each code works once in place of an authenticator code. Store them somewhere safe
+now: this page is the only time they are shown.</p>
+<ul class="codes">
+{%- for code in codes %}
+<li><code>{{ code }}</code></li>
+{%- endfor %}
+</ul>
+{%- endif %}
+<p><a href="/admin/login">Sign in</a></p>
+{% endblock %}

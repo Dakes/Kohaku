@@ -10,9 +10,10 @@ healthcheck, graceful shutdown and what logs may contain (design baseline §3 "C
 
 The `kohaku` binary SHALL accept exactly `serve`, `healthcheck`, `backup <file>`, `backup -`,
 `restore <file>`, `restore -`, `restore --list`, `admin unlock --email <address>`,
-`admin reset-password --email <address>`, `--version`, `--help` and `<command> --help`
-(`admin unlock --help` and `admin reset-password --help` for the two-word commands), names
-and flags matched exactly, case included.
+`admin reset-password --email <address>`, `project create <slug> --name <name>` with an
+optional `--host <host>` after the name, `--version`, `--help` and `<command> --help`
+(`admin unlock --help`, `admin reset-password --help` and `project create --help` for the
+two-word commands), names and flags matched exactly, case included.
 
 - `--version` SHALL print `kohaku <version>\n` to stdout, `<version>` being the built version,
   equal to the release tag without `v` (e.g. `1.0.0`); `--help` and `<command> --help` SHALL
@@ -21,14 +22,15 @@ and flags matched exactly, case included.
 - Every command SHALL exit 0 on success, 2 on a usage error and 1 on any other failure, whose
   cause it first reports on its log stream.
 - Stdout SHALL carry only data (the `backup -` backup, the `restore --list` listing, the
-  `admin reset-password` link, the `--version` and `--help` text), so `admin unlock`, `healthcheck`, `backup <file>`, `restore <file>` and
+  `admin reset-password` link, the `--version` and `--help` text), so `admin unlock`,
+`project create`, `healthcheck`, `backup <file>`, `restore <file>` and
   `restore -` write nothing there. Every command but `serve` SHALL log (warnings and errors
   included) to stderr only; `serve`, which has no data output, SHALL log to stdout.
 
 #### Scenario: Version and help need no configuration
 
 - **WHEN** `kohaku --version`, `kohaku --help` or `kohaku backup --help` runs with no `KOHAKU_` variable and no `/data`
-- **THEN** each exits 0 and creates no file; `--version` prints exactly `kohaku <version>\n` with empty stderr; the help names `serve`, `healthcheck`, `backup`, `restore`, `restore --list`, `admin unlock` and `admin reset-password`
+- **THEN** each exits 0 and creates no file; `--version` prints exactly `kohaku <version>\n` with empty stderr; the help names `serve`, `healthcheck`, `backup`, `restore`, `restore --list`, `admin unlock`, `admin reset-password` and `project create`
 
 #### Scenario: A refusal is a failure, not a usage error
 

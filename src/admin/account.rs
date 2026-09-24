@@ -15,7 +15,7 @@ use crate::auth::credentials::{self, Attempt, Lookup, Outcome};
 use crate::auth::password::{check_password_rule, hash_password};
 use crate::auth::session::{LOGIN_PATH, SessionUser, device_hash, end_all, see_other};
 use crate::auth::totp::{NONCE_BYTES, QrSquares, Seed, key_uri, matching_step, qr_squares};
-use crate::auth::{AuthError, mail, recovery};
+use crate::auth::{AuthError, mail, recovery, two_factor_required};
 use crate::keys::random_bytes;
 use crate::limits::permits::{Bound, busy};
 use crate::mail::outbox::{NewMail, Recipient, enqueue};
@@ -23,6 +23,9 @@ use crate::pages::{Chrome, html};
 use crate::routing::AppState;
 
 const PATH: &str = "/admin/account";
+
+/// Disabling TOTP refused: the role, or the admin's requirement, needs it.
+const TWO_FACTOR_REQUIRED: &str = "Your account must use two-factor login.";
 
 /// The generic re-authentication failure.
 const REAUTH_FAILED: &str =
@@ -67,27 +70,27 @@ async fn page(
     error: Option<&'static str>,
     notice: Option<&'static str>,
 ) -> Response {
-    let id = user.user_id;
+    let (id, role) = (user.user_id, user.role);
     let state = app
         .db
         .read(move |conn| {
-            conn.query_row(
+            let (enrolled, left) = conn.query_row(
                 "SELECT totp_nonce IS NOT NULL,
                      (SELECT count(*) FROM recovery_codes WHERE user_id = ?1)
                  FROM users WHERE id = ?1",
                 [id],
                 |row| Ok((row.get::<_, bool>(0)?, row.get::<_, i64>(1)?)),
-            )
-            .map_err(AuthError::from)
+            )?;
+            Ok::<_, AuthError>((enrolled, left, two_factor_required(conn, role)?))
         })
         .await;
     match state {
-        Ok((totp_enrolled, recovery_left)) => html(&AccountPage {
+        Ok((totp_enrolled, recovery_left, two_factor_required)) => html(&AccountPage {
             chrome: Chrome::new(),
             nav: Nav::of(user),
             role: user.role.as_str(),
             totp_enrolled,
-            two_factor_required: user.role.requires_two_factor(),
+            two_factor_required,
             recovery_left,
             error,
             notice,
@@ -361,24 +364,19 @@ pub async fn confirm_totp(
     }
 }
 
-/// `POST /admin/account/totp/disable`: refused for roles that require two factors.
+/// `POST /admin/account/totp/disable`: refused while the account must use two factors,
+/// decided in the transaction that would disable it.
 pub async fn disable_totp(
     State(app): State<AppState>,
     Extension(user): Extension<SessionUser>,
     headers: HeaderMap,
     Form(form): Form<Reauth>,
 ) -> Response {
-    if user.role.requires_two_factor() {
-        return page(
-            &app,
-            &user,
-            Some("Your role requires two-factor login."),
-            None,
-        )
-        .await;
-    }
     let attempt = form.attempt(&user, &headers);
     let outcome = credentials::check(&app, attempt, |tx, account, now| {
+        if two_factor_required(tx, account.role)? {
+            return Ok(false);
+        }
         tx.execute(
             "UPDATE users SET totp_nonce = NULL, totp_last_step = NULL WHERE id = ?1",
             [account.id],
@@ -399,11 +397,12 @@ pub async fn disable_totp(
             Target::User(account.id),
             now,
         )?;
-        Ok(())
+        Ok(true)
     })
     .await;
     match reauthed(&app, &user, outcome).await {
-        Reauthed::Done(()) => page(&app, &user, None, Some("Two-factor login is off.")).await,
+        Reauthed::Done(true) => page(&app, &user, None, Some("Two-factor login is off.")).await,
+        Reauthed::Done(false) => page(&app, &user, Some(TWO_FACTOR_REQUIRED), None).await,
         Reauthed::Refused(response) => response,
     }
 }

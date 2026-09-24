@@ -258,6 +258,27 @@ pub fn find(conn: &Connection, slug: &str) -> rusqlite::Result<Option<Project>> 
     .optional()
 }
 
+/// The project with `id`, if any.
+pub fn get(conn: &Connection, id: i64) -> rusqlite::Result<Option<Project>> {
+    conn.query_row(
+        &format!("SELECT {COLUMNS} FROM projects WHERE id = ?1"),
+        [id],
+        project_of,
+    )
+    .optional()
+}
+
+/// The projects granted to `user_id`, by slug.
+pub fn granted(conn: &Connection, user_id: i64) -> rusqlite::Result<Vec<Project>> {
+    conn.prepare(&format!(
+        "SELECT {COLUMNS} FROM projects
+         WHERE id IN (SELECT project_id FROM project_members WHERE user_id = ?1)
+         ORDER BY slug"
+    ))?
+    .query_map([user_id], project_of)?
+    .collect()
+}
+
 /// Every project, by slug.
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Project>> {
     conn.prepare(&format!("SELECT {COLUMNS} FROM projects ORDER BY slug"))?

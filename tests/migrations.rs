@@ -322,6 +322,14 @@ const SHIPPED_SAMPLES: Samples = &[
                  'security@example.net', 13, 1)",
         ),
     ),
+    (
+        "project_members",
+        Some("INSERT INTO project_members (user_id, project_id) VALUES (7, 1)"),
+    ),
+    (
+        "invite_grants",
+        Some("INSERT INTO invite_grants (token_id, project_id) VALUES (1, 1)"),
+    ),
 ];
 
 /// Migrates a new database to each version k, inserts a sample row into every table,

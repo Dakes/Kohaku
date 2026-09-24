@@ -10,8 +10,8 @@ for 365 days (design baseline §4 `audit_log`). Viewing it is added by a later c
 
 Every state-changing admin action (by a signed-in admin or maintainer) and CLI command
 SHALL record audit entries whose action identifier, target type and ids the change adding
-it defines. The actions so far, each with target type `user` and the account's id except
-the first:
+it defines. The actions so far, each with target type `user` and the account's id unless
+stated otherwise:
 
 - `instance.restore`: `kohaku restore` (target `instance`);
 - `user.unlock`: `kohaku admin unlock`;
@@ -20,7 +20,9 @@ the first:
 - `user.password_reset`: a password set through a reset link, the account as actor;
 - `user.totp_enable`, `user.totp_disable`, `user.recovery_codes`: enrolling or re-enrolling
   TOTP, disabling it, regenerating recovery codes;
-- `user.sessions_end`: a user ends their other sessions.
+- `user.sessions_end`: a user ends their other sessions;
+- `project.create`, `project.update`, `project.delete`: the admin or `kohaku project create`
+  creates a project, changes any of its fields or deletes it (target type `project`).
 
 Nothing else SHALL, notably:
 

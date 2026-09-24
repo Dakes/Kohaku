@@ -29,6 +29,7 @@ pub mod routing;
 pub mod serve;
 pub mod text;
 pub mod time;
+pub mod users;
 
 #[cfg(test)]
 pub mod test_support;

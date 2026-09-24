@@ -59,6 +59,8 @@ pub const KINDS: &[&MailKind] = &[
     &crate::auth::mail::RESET_LINK,
     &crate::auth::mail::LOCKOUT,
     &crate::auth::mail::PASSWORD_CHANGED,
+    &crate::users::mail::INVITE,
+    &crate::users::mail::INVITE_ACCEPTED,
 ];
 
 /// Wakes the worker when a row is queued.

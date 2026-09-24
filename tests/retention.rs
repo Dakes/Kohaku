@@ -330,19 +330,25 @@ async fn expired_sign_in_state_is_purged() {
             n + 1
         ));
     }
-    for (n, (used, expires)) in [
-        (format!("{}", now - 60), now + HOUR),
-        ("NULL".to_owned(), now - 1),
-        ("NULL".to_owned(), now + HOUR),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        sql.push_str(&format!(
-            "INSERT INTO tokens (id, purpose, token_hash, user_id, expires_at, used_at)
-             VALUES ({}, 'reset', randomblob(32), 1, {expires}, {used});",
-            n + 1
-        ));
+    // Used, expired and valid tokens of each purpose: ids 1-3 reset, 4-6 setup, 7-9 invite.
+    let mut id = 0;
+    for (purpose, owner) in [
+        ("reset", "1, NULL, NULL"),
+        ("setup", "1, NULL, NULL"),
+        ("invite", "NULL, 'new@example.org', 99"),
+    ] {
+        for (used, expires) in [
+            (format!("{}", now - 60), now + HOUR),
+            ("NULL".to_owned(), now - 1),
+            ("NULL".to_owned(), now + HOUR),
+        ] {
+            id += 1;
+            sql.push_str(&format!(
+                "INSERT INTO tokens (id, purpose, token_hash, user_id, email, invite_user_id,
+                     expires_at, used_at)
+                 VALUES ({id}, '{purpose}', randomblob(32), {owner}, {expires}, {used});"
+            ));
+        }
     }
     for (n, created) in [now - 366 * DAY, now - 10 * DAY].into_iter().enumerate() {
         sql.push_str(&format!(
@@ -366,7 +372,7 @@ async fn expired_sign_in_state_is_purged() {
         }
     };
     assert_eq!(ids("sessions").await, [3], "only the fresh session");
-    assert_eq!(ids("tokens").await, [3], "only the valid token");
+    assert_eq!(ids("tokens").await, [3, 6, 9], "only the valid tokens");
     assert_eq!(
         ids("known_devices").await,
         [2],

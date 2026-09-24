@@ -1,0 +1,4 @@
+<svg class="qr" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {{ qr.size }} {{ qr.size }}" width="{{ qr.size * 6 }}" height="{{ qr.size * 6 }}" shape-rendering="crispEdges" role="img" aria-label="QR code of the key">
+<rect width="{{ qr.size }}" height="{{ qr.size }}" fill="#ffffff"/>
+<path fill="#000000" d="{% for (x, y) in qr.dark %}M{{ x }} {{ y }}h1v1h-1z{% endfor %}"/>
+</svg>

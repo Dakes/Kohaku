@@ -2,9 +2,11 @@
 //! password reset (admin-auth; change admin-auth D3, D12).
 
 pub mod account;
+pub mod links;
 pub mod login;
 pub mod projects;
 pub mod reset;
+pub mod users;
 
 use askama::Template;
 use axum::Extension;
@@ -49,26 +51,26 @@ struct Home {
     nav: Nav,
     role: &'static str,
     totp_enrolled: bool,
-    /// Every project, for the admin only.
+    /// The projects the user may work on: every project for the admin.
     projects: Vec<Project>,
 }
 
-/// `GET /admin`: the signed-in home; the admin's lists every project.
+/// `GET /admin`: the signed-in home, listing the projects the user may work on.
 pub async fn home(
     State(app): State<AppState>,
     Extension(user): Extension<SessionUser>,
 ) -> Response {
-    let projects = if user.role == Role::Admin {
-        let listed = app
-            .db
-            .read(|conn| crate::projects::list(conn).map_err(AuthError::from))
-            .await;
-        match listed {
-            Ok(projects) => projects,
-            Err(error) => return server_error(&error),
-        }
-    } else {
-        Vec::new()
+    let (id, role) = (user.user_id, user.role);
+    let listed = app
+        .db
+        .read(move |conn| match role {
+            Role::Admin => crate::projects::list(conn),
+            Role::Maintainer => crate::projects::granted(conn, id),
+        })
+        .await;
+    let projects = match listed {
+        Ok(projects) => projects,
+        Err(error) => return server_error(&error.into()),
     };
     html(&Home {
         chrome: Chrome::new(),

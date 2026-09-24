@@ -19,7 +19,8 @@ that cannot forget the grant.
 users CASCADE, project_id → projects CASCADE, PRIMARY KEY (user_id, project_id))` (mail
 opt-outs live in `notifications`' own table, since the admin has no grant rows); `invite_grants(token_id → tokens CASCADE, project_id → projects
 CASCADE, PRIMARY KEY (token_id, project_id))`; `ALTER TABLE meta ADD COLUMN
-require_2fa_maintainers INTEGER NOT NULL DEFAULT 0 CHECK (… IN (0,1))`.
+require_2fa_maintainers INTEGER NOT NULL DEFAULT 0 CHECK (… IN (0,1))`; `ALTER TABLE tokens
+ADD COLUMN invite_user_id INTEGER`, set exactly on invitations (D8.6).
 
 **D2. Token pages.** Setup and invitation share admin-auth's reset mechanics: shape check
 on the path parameter, GET renders from a reader, POST consumes with `UPDATE tokens SET
@@ -46,10 +47,12 @@ admin, audit — one transaction.
 delete the account's unsent outbox rows through the shared give-up function.
 
 **D6. Rekey.** Holds the lock, opens the database without the keycheck, runs the downgrade
-guard, then one transaction: clears `totp_nonce`, `totp_last_step`, recovery codes and
+guard and any pending migrations (with the pre-migration copy; a restored backup of an older
+release has no other way to reach this schema), then one transaction: clears `totp_nonce`, `totp_last_step`, recovery codes and
 sessions, stores the new keycheck, creates setup tokens for previously enrolled accounts,
 audits. Later changes add their derived columns to this transaction (`reports.source_key`).
-Output: `<email>\t<link>\n` per account in id order.
+Output: `<email>\t<link>\n` per enabled account in id order (a disabled account cannot use
+a setup link; `reset-2fa` refuses one too).
 
 **D7. Users page.** `/admin/users` (list, invite form, pending invitations, the switch),
 `/admin/users/{id}` (grants, disable/enable, Reset 2FA). `Admin` access, CSRF, no rate class.
@@ -66,6 +69,10 @@ session would end mid-action).
    page.
 4. **Order after `projects`** (§15): grants reference projects.
 5. **No web "Reset 2FA" for the admin's own account**: CLI only.
+6. **An invitation reserves its account id** (not in §4): TOTP seeds derive from the
+   account id (§5), and the invitation page shows the QR code before the account exists.
+   Creating an invitation takes the next id from the `users` sequence and stores it in
+   `tokens.invite_user_id`; acceptance inserts the account with that id.
 
 ## Risks / Trade-offs
 

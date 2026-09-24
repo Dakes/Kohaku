@@ -60,7 +60,8 @@ non-zero.
   `docker-compose.yml` builds it from the `KOHAKU_DOMAIN` placeholder), naming each; the check SHALL
   cover every setting `.env.example` fills with a placeholder instead of a working value.
 - `kohaku backup` and `kohaku admin unlock` SHALL require and validate only `KOHAKU_SECRET`;
-  `kohaku admin reset-password` only `KOHAKU_SECRET` and `KOHAKU_BASE_URL`; `kohaku restore`
+  `kohaku admin reset-password` and `kohaku project create` only `KOHAKU_SECRET` and
+  `KOHAKU_BASE_URL`; `kohaku restore`
   and `kohaku healthcheck` SHALL require no setting from this spec. Any setting a command reads SHALL
   be validated by the `kohaku serve` rules.
 

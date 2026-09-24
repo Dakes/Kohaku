@@ -1,0 +1,51 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ account.email }}{% endblock %}
+{% block admin %}
+<h1>{{ account.email }}</h1>
+<p><a href="/admin/users">All users</a></p>
+<p>Role: {{ account.role }}. Two-factor login: {% if account.totp_enrolled %}on{% else %}off{% endif %}. State: {{ account.state() }}.</p>
+{%- if account.role == "admin" %}
+<p>The admin works on every project and cannot be disabled here. To reset the admin's
+two-factor login, run <code>kohaku admin reset-2fa</code> on the server.</p>
+{%- else %}
+<h2>Projects</h2>
+{%- if projects.is_empty() %}
+<p>No projects yet.</p>
+{%- else %}
+<form method="post" action="/admin/users/{{ account.id }}/grants" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<fieldset>
+<legend>Projects they may work on</legend>
+{%- for project in projects %}
+<label><input type="checkbox" name="project" value="{{ project.id }}"{% if project.checked %} checked{% endif %}> {{ project.name }} ({{ project.slug }})</label>
+{%- endfor %}
+</fieldset>
+<button type="submit">Save the projects</button>
+</form>
+{%- endif %}
+
+{%- if !account.disabled %}
+<h2>Two-factor login</h2>
+<p>If they lost their authenticator app, reset it: this signs them out at once and
+gives you a one-hour setup link to hand them, with which they choose a new password.</p>
+<form method="post" action="/admin/users/{{ account.id }}/reset-2fa" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<button type="submit">Reset 2FA</button>
+</form>
+{%- endif %}
+
+<h2>Access</h2>
+{%- if account.disabled %}
+<form method="post" action="/admin/users/{{ account.id }}/enable" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<button type="submit">Enable the account</button>
+</form>
+{%- else %}
+<p>Disabling signs them out at once, voids their links and drops their unsent mail.</p>
+<form method="post" action="/admin/users/{{ account.id }}/disable" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<button type="submit" class="danger">Disable the account</button>
+</form>
+{%- endif %}
+{%- endif %}
+{% endblock %}

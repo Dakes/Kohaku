@@ -40,6 +40,17 @@ pub enum Action {
     ProjectCreate,
     ProjectUpdate,
     ProjectDelete,
+    UserCreate,
+    UserSetup,
+    UserTotpReset,
+    UserGrants,
+    UserDisable,
+    UserEnable,
+    InviteCreate,
+    InviteRevoke,
+    InviteAccept,
+    InstanceRequire2fa,
+    InstanceRekey,
 }
 
 impl Action {
@@ -56,6 +67,17 @@ impl Action {
         Action::ProjectCreate,
         Action::ProjectUpdate,
         Action::ProjectDelete,
+        Action::UserCreate,
+        Action::UserSetup,
+        Action::UserTotpReset,
+        Action::UserGrants,
+        Action::UserDisable,
+        Action::UserEnable,
+        Action::InviteCreate,
+        Action::InviteRevoke,
+        Action::InviteAccept,
+        Action::InstanceRequire2fa,
+        Action::InstanceRekey,
     ];
 
     pub fn identifier(self) -> &'static str {
@@ -72,6 +94,17 @@ impl Action {
             Action::ProjectCreate => "project.create",
             Action::ProjectUpdate => "project.update",
             Action::ProjectDelete => "project.delete",
+            Action::UserCreate => "user.create",
+            Action::UserSetup => "user.setup",
+            Action::UserTotpReset => "user.totp_reset",
+            Action::UserGrants => "user.grants",
+            Action::UserDisable => "user.disable",
+            Action::UserEnable => "user.enable",
+            Action::InviteCreate => "invite.create",
+            Action::InviteRevoke => "invite.revoke",
+            Action::InviteAccept => "invite.accept",
+            Action::InstanceRequire2fa => "instance.require_2fa",
+            Action::InstanceRekey => "instance.rekey",
         }
     }
 }
@@ -83,16 +116,19 @@ pub enum Target {
     Instance,
     User(i64),
     Project(i64),
+    /// An invitation: its `tokens` id.
+    Invite(i64),
 }
 
 impl Target {
-    pub const TYPES: &'static [&'static str] = &["instance", "user", "project"];
+    pub const TYPES: &'static [&'static str] = &["instance", "user", "project", "invite"];
 
     fn columns(self) -> (&'static str, Option<i64>) {
         match self {
             Target::Instance => ("instance", None),
             Target::User(id) => ("user", Some(id)),
             Target::Project(id) => ("project", Some(id)),
+            Target::Invite(id) => ("invite", Some(id)),
         }
     }
 }

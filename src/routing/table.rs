@@ -37,6 +37,19 @@ pub enum Access {
     /// `Session`, then the admin only: any other account gets the 404 of a nonexistent
     /// path (change projects D2).
     Admin,
+    /// `Session`, then the project of the path's `{slug}` bound together with the
+    /// user's grant in one lookup: a missing project or grant gets the same 404
+    /// (users-and-invites: Grants and project access; change users-and-invites D3).
+    Project(Cap),
+}
+
+/// What a `Project` route does to its project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cap {
+    /// Work on reports: every account granted the project, and the admin.
+    Moderate,
+    /// Project settings: the admin only.
+    ProjectAdmin,
 }
 
 /// `Cache-Control` of every response (http-security: Cache-Control classes).
@@ -212,12 +225,14 @@ pub fn table() -> Vec<Route> {
     routes
 }
 
-/// A reset token's shape, for the route matrix.
+/// Token-shaped paths, for the route matrix.
 const EXAMPLE_TOKEN: &str = "/admin/reset/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const EXAMPLE_SETUP: &str = "/admin/setup/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+const EXAMPLE_INVITE: &str = "/admin/invite/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
 /// The admin area (admin-auth; change admin-auth D3): main host only, `no-store`.
 fn admin_routes() -> Vec<Route> {
-    use crate::admin::{account, login, projects, reset};
+    use crate::admin::{account, links, login, projects, reset, users};
     vec![
         Route {
             host: HostKind::Main,
@@ -406,7 +421,7 @@ fn admin_routes() -> Vec<Route> {
             path: RoutePath::Pattern("/admin/p/{slug}/settings"),
             example: "/admin/p/demo/settings".to_owned(),
             methods: get(projects::settings).post(projects::save),
-            access: Access::Admin,
+            access: Access::Project(Cap::ProjectAdmin),
             cache: CacheClass::NoStore,
             csp: Csp::Release,
             body: BodyClass::Default,
@@ -420,6 +435,160 @@ fn admin_routes() -> Vec<Route> {
             path: RoutePath::Pattern("/admin/p/{slug}/delete"),
             example: "/admin/p/demo/delete".to_owned(),
             methods: post(projects::delete),
+            access: Access::Project(Cap::ProjectAdmin),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/setup/{token}"),
+            example: EXAMPLE_SETUP.to_owned(),
+            methods: get(links::setup_form).post(links::setup_submit),
+            access: Access::Public,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read, RateClass::Login],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/invite/{token}"),
+            example: EXAMPLE_INVITE.to_owned(),
+            methods: get(links::invite_form).post(links::invite_submit),
+            access: Access::Public,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read, RateClass::Login],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users"),
+            example: "/admin/users".to_owned(),
+            methods: get(users::list),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/invite"),
+            example: "/admin/users/invite".to_owned(),
+            methods: post(users::invite),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/invites/{id}/revoke"),
+            example: "/admin/users/invites/1/revoke".to_owned(),
+            methods: post(users::revoke),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/require-2fa"),
+            example: "/admin/users/require-2fa".to_owned(),
+            methods: post(users::require_two_factor),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/{id}"),
+            example: "/admin/users/1".to_owned(),
+            methods: get(users::show),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/{id}/grants"),
+            example: "/admin/users/1/grants".to_owned(),
+            methods: post(users::set_grants),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/{id}/disable"),
+            example: "/admin/users/1/disable".to_owned(),
+            methods: post(users::disable),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/{id}/enable"),
+            example: "/admin/users/1/enable".to_owned(),
+            methods: post(users::enable),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/users/{id}/reset-2fa"),
+            example: "/admin/users/1/reset-2fa".to_owned(),
+            methods: post(users::reset_two_factor),
             access: Access::Admin,
             cache: CacheClass::NoStore,
             csp: Csp::Release,

@@ -38,6 +38,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0003_projects",
         sql: include_str!("../../migrations/0003_projects.sql"),
     },
+    Migration {
+        version: 4,
+        name: "0004_users_and_invites",
+        sql: include_str!("../../migrations/0004_users_and_invites.sql"),
+    },
 ];
 
 /// Pre-migration copies kept after a new one is written.
@@ -220,6 +225,36 @@ pub fn prepare(
     migrations: &[Migration],
     now: i64,
 ) -> Result<(), MigrateError> {
+    prepare_with(conn, data, secret, migrations, now, Keycheck::Compare)
+}
+
+/// [`prepare`] without the keycheck, for `kohaku admin rekey`: a backup of an older
+/// release whose secret is lost must still reach this schema before its keycheck is
+/// replaced. Refuses a new or foreign file.
+pub fn prepare_for_rekey(
+    conn: &mut Connection,
+    data: &DataDir,
+    secret: &InstanceSecret,
+    migrations: &[Migration],
+    now: i64,
+) -> Result<(), MigrateError> {
+    prepare_with(conn, data, secret, migrations, now, Keycheck::Skip)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Keycheck {
+    Compare,
+    Skip,
+}
+
+fn prepare_with(
+    conn: &mut Connection,
+    data: &DataDir,
+    secret: &InstanceSecret,
+    migrations: &[Migration],
+    now: i64,
+    keycheck: Keycheck,
+) -> Result<(), MigrateError> {
     debug_assert!(
         migrations
             .iter()
@@ -236,11 +271,13 @@ pub fn prepare(
         });
     }
     if version == 0 {
-        if has_schema(conn)? {
+        if has_schema(conn)? || keycheck == Keycheck::Skip {
             return Err(MigrateError::NotKohaku);
         }
     } else {
-        check_keycheck(conn, secret, Some(now))?;
+        if keycheck == Keycheck::Compare {
+            check_keycheck(conn, secret, Some(now))?;
+        }
         if version < binary {
             pre_migration_copy(conn, data, version, now).map_err(MigrateError::PreMigrationCopy)?;
         }

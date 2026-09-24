@@ -56,6 +56,9 @@ fn version_and_help_need_no_configuration() {
         &["restore", "--help"],
         &["admin", "unlock", "--help"],
         &["admin", "reset-password", "--help"],
+        &["admin", "create", "--help"],
+        &["admin", "reset-2fa", "--help"],
+        &["admin", "rekey", "--help"],
         &["project", "create", "--help"],
     ] {
         let help = run(args, &[], dir.path());
@@ -70,6 +73,9 @@ fn version_and_help_need_no_configuration() {
             "restore --list",
             "admin unlock",
             "admin reset-password",
+            "admin create",
+            "admin reset-2fa",
+            "admin rekey",
             "project create",
         ] {
             assert!(text.contains(name));
@@ -101,6 +107,8 @@ fn malformed_invocations() {
         &["admin", "unlock", "a@b.test"],
         &["admin", "frobnicate"],
         &["admin", "reset-password", "a@b.test"],
+        &["admin", "create", "owner@example.org"],
+        &["admin", "rekey", "now"],
         &["project"],
         &["project", "create"],
         &["project", "create", "demo"],

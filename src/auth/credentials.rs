@@ -241,7 +241,9 @@ where
         return Ok(Outcome::Failure);
     }
     let second_factor = match &account.totp_nonce {
-        None if account.role.requires_two_factor() => return Ok(Outcome::TwoFactorRequired),
+        None if super::two_factor_required(tx, account.role)? => {
+            return Ok(Outcome::TwoFactorRequired);
+        }
         None => true,
         Some(nonce) => {
             let seed = Seed::derive(&context.secret, account.id, nonce);

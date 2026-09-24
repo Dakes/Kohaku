@@ -132,6 +132,15 @@ fn layered(route: Route, app: &AppState) -> axum::routing::MethodRouter<AppState
                 Arc::clone(app),
                 crate::auth::session::layer,
             )),
+        Access::Project(cap) => methods
+            .layer::<_, Infallible>(from_fn_with_state(
+                (Arc::clone(app), cap),
+                crate::auth::access::project_layer,
+            ))
+            .layer::<_, Infallible>(from_fn_with_state(
+                Arc::clone(app),
+                crate::auth::session::layer,
+            )),
     };
     let methods = methods
         .layer::<_, Infallible>(DefaultBodyLimit::max(cap))

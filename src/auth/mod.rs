@@ -1,6 +1,7 @@
 //! Accounts, sessions, lockout and two-factor authentication (admin-auth; change
 //! admin-auth).
 
+pub mod access;
 pub mod commands;
 pub mod credentials;
 pub mod mail;
@@ -37,21 +38,26 @@ impl Role {
             _ => None,
         }
     }
-
-    /// Whether the role must sign in with a second factor (the admin; maintainers
-    /// once `users-and-invites` lets the admin require it).
-    pub fn requires_two_factor(self) -> bool {
-        match self {
-            Role::Admin => true,
-            Role::Maintainer => false,
-        }
-    }
 }
 
 impl rusqlite::types::FromSql for Role {
     fn column_result(value: rusqlite::types::ValueRef<'_>) -> rusqlite::types::FromSqlResult<Role> {
         let text = value.as_str()?;
         Role::parse(text).ok_or(rusqlite::types::FromSqlError::InvalidType)
+    }
+}
+
+/// Whether an account of `role` must sign in with a second factor: the admin always,
+/// maintainers while the admin requires it (users-and-invites: Requiring 2FA for
+/// maintainers).
+pub fn two_factor_required(conn: &rusqlite::Connection, role: Role) -> rusqlite::Result<bool> {
+    match role {
+        Role::Admin => Ok(true),
+        Role::Maintainer => conn.query_row(
+            "SELECT require_2fa_maintainers FROM meta WHERE id = 1",
+            [],
+            |row| row.get(0),
+        ),
     }
 }
 

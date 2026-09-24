@@ -672,7 +672,7 @@ async fn disable_and_regenerate() {
     assert!(
         body_text(response)
             .await
-            .contains("Your role requires two-factor login.")
+            .contains("Your account must use two-factor login.")
     );
     let nonce: Option<Vec<u8>> = scalar(
         &harness,

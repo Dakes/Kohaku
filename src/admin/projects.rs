@@ -1,9 +1,9 @@
 //! Project administration: the list and create form, the settings page and deletion,
 //! for the admin only (projects: Project administration, Custom domains; change
-//! projects D3).
+//! projects D3). The settings routes take their project from the access guard.
 
 use askama::Template;
-use axum::extract::{Path, State};
+use axum::extract::State;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form};
@@ -11,6 +11,7 @@ use serde::Deserialize;
 
 use super::Nav;
 use crate::audit::Actor;
+use crate::auth::access::ProjectAccess;
 use crate::auth::session::{SessionUser, see_other};
 use crate::db::migrate::DbFailure;
 use crate::http::errors::OwnBody;
@@ -150,13 +151,11 @@ async fn publish(app: &AppState) {
     }
 }
 
-/// The project named by a path's slug; `None` for a malformed or unknown one.
-async fn find(app: &AppState, slug: &str) -> Result<Option<Project>, DbFailure> {
-    let Ok(slug) = parse_slug(slug) else {
-        return Ok(None);
-    };
+/// The project the access guard bound; `None` once deleted meanwhile.
+async fn find(app: &AppState, access: &ProjectAccess) -> Result<Option<Project>, DbFailure> {
+    let id = access.project_id;
     app.db
-        .read(move |conn| projects::find(conn, &slug).map_err(DbFailure::from))
+        .read(move |conn| projects::get(conn, id).map_err(DbFailure::from))
         .await
 }
 
@@ -253,9 +252,9 @@ fn settings_page(
 pub async fn settings(
     State(app): State<AppState>,
     Extension(user): Extension<SessionUser>,
-    Path(slug): Path<String>,
+    Extension(access): Extension<ProjectAccess>,
 ) -> Response {
-    match find(&app, &slug).await {
+    match find(&app, &access).await {
         Ok(Some(project)) => settings_page(
             &user,
             project.slug,
@@ -273,10 +272,10 @@ pub async fn settings(
 pub async fn save(
     State(app): State<AppState>,
     Extension(user): Extension<SessionUser>,
-    Path(slug): Path<String>,
+    Extension(access): Extension<ProjectAccess>,
     Form(form): Form<SettingsForm>,
 ) -> Response {
-    let project = match find(&app, &slug).await {
+    let project = match find(&app, &access).await {
         Ok(Some(project)) => project,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(failure) => return server_error(&failure),
@@ -310,10 +309,10 @@ pub async fn save(
 pub async fn delete(
     State(app): State<AppState>,
     Extension(user): Extension<SessionUser>,
-    Path(slug): Path<String>,
+    Extension(access): Extension<ProjectAccess>,
     Form(form): Form<DeleteForm>,
 ) -> Response {
-    let project = match find(&app, &slug).await {
+    let project = match find(&app, &access).await {
         Ok(Some(project)) => project,
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(failure) => return server_error(&failure),

@@ -10,7 +10,7 @@ use kohaku::http::headers::{CSP, fixed_headers};
 use kohaku::limits::rate::RateClass;
 use kohaku::routing::hosts::{HostMap, ProjectId};
 use kohaku::routing::table::{
-    Access, BodyClass, CacheClass, Csp, ErrorFormat, Headerless, HostKind, Multipart, Route,
+    Access, BodyClass, CacheClass, Cap, Csp, ErrorFormat, Headerless, HostKind, Multipart, Route,
     RoutePath, table,
 };
 use support::*;
@@ -20,8 +20,16 @@ const PROJECT_HOST: &str = "bugs.example.net";
 /// Routes allowed to set their own CSP or Cache-Control: none in this change.
 const OWN_HEADER_ALLOWLIST: &[&str] = &[];
 
-fn harness() -> Harness {
+/// A harness with project `demo` on [`PROJECT_HOST`], stored and in the host map.
+async fn harness() -> Harness {
     let harness = Harness::new();
+    harness
+        .exec(
+            "INSERT INTO projects (id, slug, name, public_host, created_at)
+             VALUES (1, 'demo', 'Demo', 'bugs.example.net', 1)",
+            vec![],
+        )
+        .await;
     harness.app.host_map.replace(
         HostMap::new(&harness.app.base_url)
             .with_project(PROJECT_HOST, ProjectId(1))
@@ -112,6 +120,14 @@ async fn route_table_matches_its_declarations() {
         match route.access {
             Access::Public => {}
             Access::Session | Access::Admin => assert_eq!(route.host, HostKind::Main, "{label}"),
+            // Every project route binds its project from the path.
+            Access::Project(_) => {
+                assert_eq!(route.host, HostKind::Main, "{label}");
+                assert!(
+                    matches!(route.path, RoutePath::Pattern(p) if p.starts_with("/admin/p/{slug}/")),
+                    "{label}"
+                );
+            }
         }
         match route.csp {
             Csp::Release => {}
@@ -140,7 +156,7 @@ async fn route_table_matches_its_declarations() {
         }
         for host in hosts(route.host) {
             // Each request gets a fresh app, so buckets start full.
-            let harness = harness();
+            let harness = harness().await;
             for method in ["GET", "HEAD"] {
                 let what = format!("{label} {method} {host}");
                 let response = harness
@@ -160,7 +176,7 @@ async fn route_table_matches_its_declarations() {
                 }
                 match route.access {
                     Access::Public => assert_ne!(response.status(), 303, "{what}"),
-                    Access::Session | Access::Admin => {
+                    Access::Session | Access::Admin | Access::Project(_) => {
                         assert_eq!(response.status(), 303, "{what}");
                         assert_eq!(header_values(&response, "location"), ["/admin/login"]);
                     }
@@ -179,10 +195,25 @@ async fn route_table_matches_its_declarations() {
                         assert!(!response.status().is_server_error(), "{what}");
                     }
                     // Exactly what a nonexistent admin path answers.
-                    Access::Admin => {
+                    Access::Admin | Access::Project(Cap::ProjectAdmin) => {
                         let missing = harness.get_as(&browser, "/admin/does-not-exist").await;
                         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{what}");
                         assert_eq!(body_text(response).await, body_text(missing).await);
+                    }
+                    // Without a grant: the same 404 as a nonexistent project.
+                    Access::Project(Cap::Moderate) => {
+                        let missing = harness.get_as(&browser, "/admin/does-not-exist").await;
+                        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{what}");
+                        assert_eq!(body_text(response).await, body_text(missing).await);
+                        harness
+                            .exec(
+                                "INSERT INTO project_members (user_id, project_id) VALUES (?1, 1)",
+                                vec![maintainer.id.into()],
+                            )
+                            .await;
+                        let granted = harness.get_as(&browser, &route.example).await;
+                        assert_ne!(granted.status(), StatusCode::NOT_FOUND, "{what}");
+                        assert!(!granted.status().is_server_error(), "{what}");
                     }
                 }
                 let admin = harness.account("a@example.org", "admin", true).await;
@@ -202,7 +233,7 @@ async fn state_changing_requests_need_the_origin() {
     for route in table() {
         let label = format!("{:?} {:?}", route.host, route.path);
         for host in hosts(route.host) {
-            let harness = harness();
+            let harness = harness().await;
             let cross_site = [
                 vec![("origin", "null".to_owned())],
                 vec![("sec-fetch-site", "cross-site".to_owned())],
@@ -245,7 +276,7 @@ async fn state_changing_requests_need_the_origin() {
                     .contains(&status),
                     "{label} same-origin POST {host}: {status}"
                 ),
-                Access::Session | Access::Admin => {
+                Access::Session | Access::Admin | Access::Project(_) => {
                     assert_eq!(
                         status,
                         StatusCode::FORBIDDEN,
@@ -263,7 +294,7 @@ async fn state_changing_requests_need_the_origin() {
 async fn session_posts_need_the_csrf_token() {
     for route in table().into_iter().filter(|r| r.access != Access::Public) {
         let label = format!("{:?}", route.path);
-        let harness = harness();
+        let harness = harness().await;
         let account = harness.account("m@example.org", "maintainer", false).await;
         let browser = harness.sign_in(&account).await;
         let other = harness.sign_in(&account).await;
@@ -285,7 +316,10 @@ async fn session_posts_need_the_csrf_token() {
         }
         let response = harness.post_as(&browser, &route.example, &[]).await;
         let status = response.status();
-        if route.access == Access::Admin {
+        if matches!(
+            route.access,
+            Access::Admin | Access::Project(Cap::ProjectAdmin)
+        ) {
             assert_eq!(status, StatusCode::NOT_FOUND, "{label}");
             let admin = harness.account("a@example.org", "admin", true).await;
             let browser = harness.sign_in(&admin).await;
@@ -314,7 +348,7 @@ async fn caps_multipart_rate_and_unknown_hosts() {
             continue;
         }
         for host in hosts(route.host) {
-            let harness = harness();
+            let harness = harness().await;
             let oversize = harness
                 .send(
                     request("POST", host, &route.example)
