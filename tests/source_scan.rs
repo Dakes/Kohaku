@@ -270,13 +270,17 @@ fn public_read_violations(file: &str, text: &str) -> Vec<String> {
             "update reports",
             "into reports",
             "report_notes",
+            "from screenshots",
+            "join screenshots",
         ]
         .iter()
         .any(|needle| lower.contains(needle));
         if PUBLIC_HANDLERS.contains(&file) && names_table {
             found.push(format!("{file}:{}", n + 1));
         }
-        let names_view = lower.contains("public_reports") || lower.contains("public_notes");
+        let names_view = ["public_reports", "public_notes", "public_screenshots"]
+            .iter()
+            .any(|view| lower.contains(view));
         if names_view && file != "src/reports/public.rs" {
             found.push(format!("{file}:{}", n + 1));
         }
@@ -311,4 +315,61 @@ fn a_planted_public_query_is_caught() {
         1
     );
     assert!(public_read_violations("src/reports/public.rs", view).is_empty());
+    let shots = "conn.query_row(\"SELECT bytes FROM public_screenshots\")";
+    assert_eq!(
+        public_read_violations("src/reports/pages.rs", shots).len(),
+        1
+    );
+    let table = "conn.query_row(\"SELECT bytes FROM screenshots WHERE id = ?1\")";
+    assert_eq!(
+        public_read_violations("src/reports/pages.rs", table).len(),
+        1
+    );
+}
+
+/// Where libwebp may be named: the encoder module alone, and never its raw bindings
+/// (screenshots: Image checks and re-encoding; change screenshots D3).
+fn libwebp_violations(file: &str, text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let raw = line.contains("libwebp_sys") || line.contains("libwebp-sys");
+        // The `webp` crate as a path root; `image::codecs::webp::…` is image's Rust decoder.
+        let wrapper = line.match_indices("webp::").any(|(at, _)| {
+            !line[..at].ends_with(|c: char| c == ':' || c == '_' || c.is_ascii_alphanumeric())
+        }) && file != "src/screenshots/encode_webp.rs";
+        if raw || wrapper {
+            found.push(format!("{file}:{}", n + 1));
+        }
+    }
+    found
+}
+
+#[test]
+fn libwebp_is_reached_only_through_the_encoder_module() {
+    let mut found = Vec::new();
+    for file in rust_files(Path::new("src")) {
+        let name = file.to_string_lossy().into_owned();
+        let text = fs::read_to_string(root().join(&file)).expect("read source file");
+        found.extend(libwebp_violations(&name, &text));
+    }
+    assert!(
+        found.is_empty(),
+        "libwebp outside encode_webp.rs: {found:?}"
+    );
+}
+
+#[test]
+fn a_planted_libwebp_call_is_caught() {
+    let raw = "unsafe { libwebp_sys::WebPDecodeRGBA(ptr, len, &mut w, &mut h) };";
+    assert_eq!(
+        libwebp_violations("src/screenshots/encode_webp.rs", raw),
+        ["src/screenshots/encode_webp.rs:1"]
+    );
+    let wrapper = "let image = webp::Decoder::new(&bytes).decode();";
+    assert_eq!(
+        libwebp_violations("src/screenshots/mod.rs", wrapper).len(),
+        1
+    );
+    let rust = "use image::codecs::webp::WebPDecoder;";
+    assert!(libwebp_violations("src/screenshots/mod.rs", rust).is_empty());
 }

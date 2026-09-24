@@ -1,5 +1,6 @@
 # Fuzz targets, run by hand on nightly (design §12): `cargo +nightly fuzz run markdown --
-# -timeout=2 -max_len=20480`. Not part of the build, CI or cargo-deny's graph.
+# -timeout=2 -max_len=20480`, `… image_pipeline -- -max_len=65536 -rss_limit_mb=300`,
+# `… multipart -- -max_len=65536 -rss_limit_mb=300`. Not part of the build, CI or cargo-deny's graph.
 [package]
 name = "kohaku-fuzz"
 version = "0.0.0"
@@ -12,10 +13,28 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.10"
 kohaku = { path = ".." }
+# The multipart target drives the router as the tests do.
+axum = { version = "0.8.9", default-features = false }
+tokio = { version = "1.53.1", default-features = false, features = ["rt-multi-thread"] }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
 [[bin]]
 name = "markdown"
 path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_pipeline"
+path = "fuzz_targets/image_pipeline.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "multipart"
+path = "fuzz_targets/multipart.rs"
 test = false
 doc = false
 bench = false

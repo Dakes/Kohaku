@@ -73,6 +73,9 @@ pub enum CacheClass {
 pub enum Csp {
     /// The release policy the header layer sets.
     Release,
+    /// `default-src 'none'; frame-ancestors 'none'; sandbox`: served screenshots
+    /// (screenshots: Serving screenshots).
+    Screenshot,
 }
 
 /// Body cap and request deadline.
@@ -80,18 +83,23 @@ pub enum Csp {
 pub enum BodyClass {
     /// 64 KiB, 15 s.
     Default,
+    /// 25 MiB, 120 s: the report form with screenshots (http-security declared
+    /// deviations; screenshots: Uploads).
+    Upload,
 }
 
 impl BodyClass {
     pub fn cap(self) -> usize {
         match self {
             BodyClass::Default => 64 * 1024,
+            BodyClass::Upload => 25 * 1024 * 1024,
         }
     }
 
     pub fn deadline(self) -> std::time::Duration {
         match self {
             BodyClass::Default => std::time::Duration::from_secs(15),
+            BodyClass::Upload => std::time::Duration::from_secs(120),
         }
     }
 }
@@ -102,6 +110,8 @@ pub enum Multipart {
     /// Accepted and never parsed: one-click unsubscribe, whose senders post either
     /// encoding (reporter-verification: Unsubscribe).
     Ignored,
+    /// Parsed by the handler: the report form with screenshots (screenshots: Uploads).
+    Accepted,
 }
 
 /// Whether a request with neither `Origin` nor `Sec-Fetch-Site` may pass the origin
@@ -694,6 +704,36 @@ fn admin_routes() -> Vec<Route> {
         },
         Route {
             host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/s/{id}"),
+            example: "/admin/p/demo/r/1/s/AAAAAAAAAAAAAAAAAAAAAA".to_owned(),
+            methods: get(reports::screenshot),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Screenshot,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[RateClass::Read],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/s/{id}/delete"),
+            example: "/admin/p/demo/r/1/s/AAAAAAAAAAAAAAAAAAAAAA/delete".to_owned(),
+            methods: post(reports::delete_screenshot),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
             path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/approve"),
             example: "/admin/p/demo/r/1/approve".to_owned(),
             methods: post(reports::approve),
@@ -947,6 +987,9 @@ struct Public {
     cors: Cors,
     headerless: Headerless,
     rate: &'static [RateClass],
+    /// `Upload` only for the report form, the one route taking screenshots.
+    body: BodyClass,
+    csp: Csp,
 }
 
 /// The public project routes: lists and report pages, the report form, and the JSON
@@ -964,6 +1007,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/r/{number}",
@@ -975,6 +1020,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/new",
@@ -986,6 +1033,22 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read, RateClass::Submit],
+            body: BodyClass::Upload,
+            csp: Csp::Release,
+        },
+        Public {
+            path: "/r/{number}/s/{id}",
+            main: "/p/{slug}/r/{number}/s/{id}",
+            example: "/r/1/s/AAAAAAAAAAAAAAAAAAAAAA",
+            methods: || get(pages::screenshot),
+            // Served on both hosts: an image is not a page to move to a custom domain.
+            page: false,
+            cache: CacheClass::NoCache,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
+            body: BodyClass::Default,
+            csp: Csp::Screenshot,
         },
         Public {
             path: "/received",
@@ -997,6 +1060,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/api/v1/challenge",
@@ -1008,6 +1073,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::PublicRead,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/api/v1/reports",
@@ -1019,6 +1086,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::PublicRead,
             headerless: Headerless::Exempt,
             rate: &[RateClass::Read, RateClass::Submit],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/api/v1/reports/{number}",
@@ -1030,6 +1099,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::PublicRead,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
     ];
     let verification_routes = [
@@ -1043,6 +1114,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Otp],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/verify/check",
@@ -1054,6 +1127,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Otp],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/api/v1/otp/send",
@@ -1065,6 +1140,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::Exempt,
             rate: &[RateClass::Otp],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
         Public {
             path: "/api/v1/otp/verify",
@@ -1076,6 +1153,8 @@ fn submission_routes() -> Vec<Route> {
             cors: Cors::None,
             headerless: Headerless::Exempt,
             rate: &[RateClass::Otp],
+            body: BodyClass::Default,
+            csp: Csp::Release,
         },
     ];
     let mut table = Vec::new();
@@ -1098,13 +1177,16 @@ fn submission_routes() -> Vec<Route> {
                 methods: (route.methods)(),
                 access: Access::Public,
                 cache,
-                csp: Csp::Release,
-                body: BodyClass::Default,
-                multipart: Multipart::Rejected,
+                csp: route.csp,
+                body: route.body,
+                multipart: match route.body {
+                    BodyClass::Upload => Multipart::Accepted,
+                    BodyClass::Default => Multipart::Rejected,
+                },
                 headerless: route.headerless,
                 cors: route.cors,
                 rate: route.rate,
-                errors: if route.page {
+                errors: if route.page || route.csp == Csp::Screenshot {
                     ErrorFormat::Html
                 } else {
                     ErrorFormat::Json

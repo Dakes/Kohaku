@@ -66,7 +66,8 @@ body only after steps 1–3:
 2. `submit` rate-limit class (request-limits).
 3. Project lookup, then the pending caps from a read connection as an early rejection.
 4. Body read under the 64 KiB cap.
-5. Honeypot, then proof of work (consumed), then field validation, then Markdown checks.
+5. Honeypot, then proof of work (consumed), then the verified-email token when the project
+   requires one (reporter-verification), then field validation, then Markdown checks.
 6. One write that takes the next number and inserts the pending report only if both pending
    caps still hold, decided by rows affected, holding a public-write permit (request-limits).
 

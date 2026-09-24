@@ -18,4 +18,13 @@ disallowed-methods = [
     { path = "lettre::AsyncSmtpTransport::unencrypted_localhost", reason = "mail goes only over verified TLS" },
     { path = "lettre::transport::smtp::client::TlsParametersBuilder::dangerous_accept_invalid_certs", reason = "certificates are always verified" },
     { path = "lettre::transport::smtp::client::TlsParametersBuilder::dangerous_accept_invalid_hostnames", reason = "host names are always verified" },
+    { path = "webp::Encoder::encode", reason = "panics on error; use encode_simple (screenshots D3)" },
+    { path = "webp::Encoder::encode_lossless", reason = "panics on error; use encode_simple (screenshots D3)" },
+]
+
+# libwebp's decoders parse bytes in C; uploaded bytes never reach C (design §6).
+disallowed-types = [
+    { path = "webp::Decoder", reason = "libwebp decodes in C; decode only with the image crate" },
+    { path = "webp::AnimDecoder", reason = "libwebp decodes in C; decode only with the image crate" },
+    { path = "webp::BitstreamFeatures", reason = "parses bytes in C" },
 ]

@@ -6,6 +6,12 @@
 {%- if !totp_enrolled %}
 <p class="notice">Two-factor login is off for this account. <a href="/admin/account">Turn it on</a>.</p>
 {%- endif %}
+{%- if instance_quota_full %}
+<p class="notice">The instance's screenshot storage is full: report forms accept text only. Raise KOHAKU_SCREENSHOT_QUOTA_INSTANCE_MIB or delete screenshots.</p>
+{%- endif %}
+{%- for name in projects_quota_full %}
+<p class="notice">The screenshot storage of {{ name }} is full: its report form accepts text only. Raise KOHAKU_SCREENSHOT_QUOTA_PROJECT_MIB or delete screenshots.</p>
+{%- endfor %}
 <h2>Projects</h2>
 {%- if projects.is_empty() %}
 {%- if nav.admin %}

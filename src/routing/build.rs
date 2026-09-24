@@ -188,8 +188,7 @@ async fn cors_layer(State(cors): State<Cors>, request: Request, next: Next) -> R
     response
 }
 
-/// Sets the declared `Cache-Control` and drops any CSP a handler set on a route
-/// declaring the release policy.
+/// Sets the declared `Cache-Control` and CSP: a handler cannot set its own policy.
 async fn cache_layer(
     State((class, csp)): State<(CacheClass, Csp)>,
     request: Request,
@@ -228,6 +227,13 @@ async fn cache_layer(
         // The header layer then sets the release policy; a handler cannot weaken it.
         Csp::Release => {
             headers.remove(header::CONTENT_SECURITY_POLICY);
+        }
+        Csp::Screenshot => {
+            headers.remove(header::CONTENT_SECURITY_POLICY);
+            headers.insert(
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static(crate::screenshots::SCREENSHOT_CSP),
+            );
         }
     }
     response

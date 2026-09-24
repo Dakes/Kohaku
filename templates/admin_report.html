@@ -17,6 +17,20 @@
 <p class="notice">The reporter verified an email address and gets a mail on each status change.</p>
 {%- endif %}
 <div class="markdown">{{ body_html|safe }}</div>
+{%- if !screenshots.is_empty() %}
+<h2>Screenshots</h2>
+<div class="screenshots">
+{%- for shot in screenshots %}
+<figure>
+<a href="/admin/p/{{ slug }}/r/{{ number }}/s/{{ shot.url_id() }}"><img src="/admin/p/{{ slug }}/r/{{ number }}/s/{{ shot.url_id() }}" width="{{ shot.width }}" height="{{ shot.height }}" alt="Screenshot {{ loop.index }}" loading="lazy"></a>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/s/{{ shot.url_id() }}/delete" class="inline">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<button type="submit" class="danger">Delete this screenshot</button>
+</form>
+</figure>
+{%- endfor %}
+</div>
+{%- endif %}
 
 <h2>Status</h2>
 <div class="actions">

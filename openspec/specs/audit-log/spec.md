@@ -40,7 +40,9 @@ stated otherwise:
 - `report.edit`, `report.kind`, `report.delete`: editing title or body, changing the kind,
   permanent deletion by the admin;
 - `note.create`, `note.edit`, `note.delete`: public notes (target type `note`);
-- `user.notify`: a user switches mail for a project on or off.
+- `user.notify`: a user switches mail for a project on or off;
+- `report.erase_contact`: the admin erases a report's contact (target type `report`);
+- `screenshot.delete`: a maintainer deletes a screenshot (target type `screenshot`).
 
 Nothing else SHALL, notably:
 

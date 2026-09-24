@@ -30,6 +30,13 @@ pub const SMTP_CONNECTION_SETTINGS: [&str; 5] =
 /// `KOHAKU_PUBLIC_MAIL_PER_HOUR` when unset.
 pub const DEFAULT_PUBLIC_MAIL_PER_HOUR: u32 = 60;
 
+pub const SCREENSHOT_QUOTA_PROJECT_MIB: &str = "KOHAKU_SCREENSHOT_QUOTA_PROJECT_MIB";
+pub const SCREENSHOT_QUOTA_INSTANCE_MIB: &str = "KOHAKU_SCREENSHOT_QUOTA_INSTANCE_MIB";
+
+/// Screenshot storage per project and per instance when unset, in MiB.
+pub const DEFAULT_SCREENSHOT_QUOTA_PROJECT_MIB: u32 = 256;
+pub const DEFAULT_SCREENSHOT_QUOTA_INSTANCE_MIB: u32 = 1024;
+
 /// The placeholders `.env.example` ships; `serve` refuses each unchanged.
 pub mod placeholders {
     /// `KOHAKU_DOMAIN`, from which `docker-compose.yml` builds `KOHAKU_BASE_URL`.
@@ -67,6 +74,8 @@ pub struct ServeConfig {
     pub sender: SenderAddress,
     pub transport: MailTransport,
     pub public_mail_per_hour: u32,
+    /// Screenshot quotas in MiB: per project, per instance.
+    pub screenshot_quota_mib: (u32, u32),
 }
 
 pub struct SecretConfig {
@@ -310,6 +319,16 @@ where
             None => Some(DEFAULT_PUBLIC_MAIL_PER_HOUR),
             Some(value) => self.parsed(PUBLIC_MAIL_PER_HOUR, &value, parse_public_mail_per_hour),
         };
+        let quota_project = self.optional(
+            SCREENSHOT_QUOTA_PROJECT_MIB,
+            DEFAULT_SCREENSHOT_QUOTA_PROJECT_MIB,
+            parse_quota_project,
+        );
+        let quota_instance = self.optional(
+            SCREENSHOT_QUOTA_INSTANCE_MIB,
+            DEFAULT_SCREENSHOT_QUOTA_INSTANCE_MIB,
+            parse_quota_instance,
+        );
         Some(ServeConfig {
             base_url: base_url?,
             trusted_proxies: trusted_proxies?,
@@ -317,7 +336,22 @@ where
             sender: sender?,
             transport: transport?,
             public_mail_per_hour: public_mail_per_hour?,
+            screenshot_quota_mib: (quota_project?, quota_instance?),
         })
+    }
+
+    /// An optional setting: `default` when unset, else parsed (a problem when invalid).
+    fn optional(
+        &mut self,
+        name: &'static str,
+        default: u32,
+        parse: fn(&str) -> Result<u32, &'static str>,
+    ) -> Option<u32> {
+        match self.raw(name) {
+            None if self.problems_for(name) => None,
+            None => Some(default),
+            Some(value) => self.parsed(name, &value, parse),
+        }
     }
 
     fn problems_for(&self, name: &str) -> bool {
@@ -664,6 +698,24 @@ pub(crate) fn parse_sender_for_tests(text: &str) -> SenderAddress {
     parse_sender(text).expect("valid test sender")
 }
 
+fn parse_quota(text: &str) -> Option<u32> {
+    parse_decimal(text).filter(|&n| (1..=1_048_576).contains(&n))
+}
+
+fn parse_quota_project(text: &str) -> Result<u32, &'static str> {
+    parse_quota(text).ok_or(
+        "must be a whole number of MiB 1-1048576 without sign, spaces or leading zeros \
+         (unset means 256)",
+    )
+}
+
+fn parse_quota_instance(text: &str) -> Result<u32, &'static str> {
+    parse_quota(text).ok_or(
+        "must be a whole number of MiB 1-1048576 without sign, spaces or leading zeros \
+         (unset means 1024)",
+    )
+}
+
 fn parse_public_mail_per_hour(text: &str) -> Result<u32, &'static str> {
     parse_decimal(text)
         .filter(|&n| n >= 1)
@@ -913,6 +965,36 @@ mod tests {
                 .expose(),
             "correct horse battery staple"
         );
+    }
+
+    #[test]
+    fn screenshot_quota_values() {
+        let quotas = |changes: &[(&str, Option<&str>)]| match load(&Command::Serve, &with(changes))
+        {
+            Ok(Config::Serve(serve)) => Ok(serve.screenshot_quota_mib),
+            Ok(_) => unreachable!(),
+            Err(error) => Err(variables(&error.problems)),
+        };
+        assert_eq!(quotas(&[]), Ok((256, 1024)));
+        assert_eq!(
+            quotas(&[
+                (SCREENSHOT_QUOTA_PROJECT_MIB, Some("512")),
+                (SCREENSHOT_QUOTA_INSTANCE_MIB, Some("2048"))
+            ]),
+            Ok((512, 2048))
+        );
+        for bad in ["0", "-5", "0256", "1048577", "", " 5"] {
+            assert_eq!(
+                quotas(&[(SCREENSHOT_QUOTA_PROJECT_MIB, Some(bad))]),
+                Err(vec![SCREENSHOT_QUOTA_PROJECT_MIB]),
+                "{bad:?}"
+            );
+            assert_eq!(
+                quotas(&[(SCREENSHOT_QUOTA_INSTANCE_MIB, Some(bad))]),
+                Err(vec![SCREENSHOT_QUOTA_INSTANCE_MIB]),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

@@ -311,6 +311,23 @@ the queue shrinks. Kohaku stores no email or IP address with a report.
 
 Apps can file reports through the JSON API; see [docs/api.md](docs/api.md).
 
+### Screenshots
+
+Switch **screenshots** on in a project's settings to let reporters attach up to 3 PNG,
+JPEG or WebP images of at most 8 MB each to a report (the web form only, not the API).
+Kohaku decodes each image in memory-safe code, scales it down to 2560 pixels on the
+longest side if it is larger, and stores it as a new WebP inside the database. The
+uploaded file and all of its metadata (camera, location, …) are discarded. Very large or
+unusual images are refused: more than 24 megapixels, progressive JPEGs above about
+11 megapixels, lossless, animated or transparent WebPs (save those as PNG), and lossy
+WebPs above about 20 megapixels.
+
+Screenshots become public with their report; rejecting a report as spam deletes them at
+once, and maintainers can delete single screenshots on the report page. Storage is
+limited per project and for the whole instance (`KOHAKU_SCREENSHOT_QUOTA_PROJECT_MIB`,
+`KOHAKU_SCREENSHOT_QUOTA_INSTANCE_MIB`, see [Configuration](#configuration)). When a
+quota is full, the form takes text only and the admin area says which quota is full.
+
 ## Moderation
 
 Maintainers see the projects granted to them on `/admin`, with their pending, open and
@@ -369,18 +386,20 @@ counts as missing. Commands other than `serve` read only what they need: `backup
 `admin unlock` only `KOHAKU_SECRET`; `project create` and the other `admin` commands
 (`reset-password`, `create`, `reset-2fa`, `rekey`) also `KOHAKU_BASE_URL`.
 
-| Setting                       |                        | Format                                                                                                                                                                                                                                                                    |
-| ----------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `KOHAKU_BASE_URL`             | required               | `https://host` or `https://host:port`: lowercase DNS name (punycode for international names), no IP address, no path or trailing `/`, port not 443. Compose builds it from `KOHAKU_DOMAIN`.                                                                               |
-| `KOHAKU_TRUSTED_PROXIES`      | required               | `none`, or a comma-separated list without spaces of your reverse proxy's **exact addresses** (e.g. `10.231.7.2,fd4b:7a1c:2e90:1::2`, set by Compose). CIDR blocks such as `10.231.7.0/29` only as a last resort: every address in the block may claim any client address. |
-| `KOHAKU_SECRET`               | required, secret       | Standard base64 with `=` padding of at least 32 random bytes: `head -c 32 /dev/urandom \| base64`.                                                                                                                                                                        |
-| `KOHAKU_SMTP_HOST`            | required               | Your provider's SMTP server name (no IP address, port or scheme). Its certificate is verified.                                                                                                                                                                            |
-| `KOHAKU_SMTP_PORT`            | required               | 1-65535, usually 587 (`starttls`) or 465 (`implicit`).                                                                                                                                                                                                                    |
-| `KOHAKU_SMTP_TLS`             | required               | `starttls` or `implicit`. Mail is never sent without verified TLS.                                                                                                                                                                                                        |
-| `KOHAKU_SMTP_USERNAME`        | required               | No control characters.                                                                                                                                                                                                                                                    |
-| `KOHAKU_SMTP_PASSWORD`        | required, secret       | No control characters.                                                                                                                                                                                                                                                    |
-| `KOHAKU_SMTP_FROM`            | required               | Sender address, bare `name@domain` (no display name).                                                                                                                                                                                                                     |
-| `KOHAKU_PUBLIC_MAIL_PER_HOUR` | optional, default `60` | Mails per hour that unauthenticated visitors may cause, instance-wide. 1-4294967295, no leading zeros. Raise it if your SMTP provider allows more.                                                                                                                        |
+| Setting                                |                          | Format                                                                                                                                                                                                                                                                    |
+| -------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KOHAKU_BASE_URL`                      | required                 | `https://host` or `https://host:port`: lowercase DNS name (punycode for international names), no IP address, no path or trailing `/`, port not 443. Compose builds it from `KOHAKU_DOMAIN`.                                                                               |
+| `KOHAKU_TRUSTED_PROXIES`               | required                 | `none`, or a comma-separated list without spaces of your reverse proxy's **exact addresses** (e.g. `10.231.7.2,fd4b:7a1c:2e90:1::2`, set by Compose). CIDR blocks such as `10.231.7.0/29` only as a last resort: every address in the block may claim any client address. |
+| `KOHAKU_SECRET`                        | required, secret         | Standard base64 with `=` padding of at least 32 random bytes: `head -c 32 /dev/urandom \| base64`.                                                                                                                                                                        |
+| `KOHAKU_SMTP_HOST`                     | required                 | Your provider's SMTP server name (no IP address, port or scheme). Its certificate is verified.                                                                                                                                                                            |
+| `KOHAKU_SMTP_PORT`                     | required                 | 1-65535, usually 587 (`starttls`) or 465 (`implicit`).                                                                                                                                                                                                                    |
+| `KOHAKU_SMTP_TLS`                      | required                 | `starttls` or `implicit`. Mail is never sent without verified TLS.                                                                                                                                                                                                        |
+| `KOHAKU_SMTP_USERNAME`                 | required                 | No control characters.                                                                                                                                                                                                                                                    |
+| `KOHAKU_SMTP_PASSWORD`                 | required, secret         | No control characters.                                                                                                                                                                                                                                                    |
+| `KOHAKU_SMTP_FROM`                     | required                 | Sender address, bare `name@domain` (no display name).                                                                                                                                                                                                                     |
+| `KOHAKU_PUBLIC_MAIL_PER_HOUR`          | optional, default `60`   | Mails per hour that unauthenticated visitors may cause, instance-wide. 1-4294967295, no leading zeros. Raise it if your SMTP provider allows more.                                                                                                                        |
+| `KOHAKU_SCREENSHOT_QUOTA_PROJECT_MIB`  | optional, default `256`  | Screenshot storage per project, in MiB. 1-1048576, no leading zeros.                                                                                                                                                                                                      |
+| `KOHAKU_SCREENSHOT_QUOTA_INSTANCE_MIB` | optional, default `1024` | Screenshot storage for all projects together, in MiB. 1-1048576, no leading zeros. Size your disk and backups for it.                                                                                                                                                     |
 
 Development builds (`just dev`) print mail instead of sending it: there, only
 `KOHAKU_SMTP_FROM` is read and the other SMTP settings must be unset.

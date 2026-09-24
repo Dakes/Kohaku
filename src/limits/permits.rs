@@ -13,6 +13,9 @@ use crate::logging::{Reason, Rejected};
 /// Database writes for unauthenticated requests running at once.
 pub const PUBLIC_WRITES: usize = 8;
 
+/// Multipart submissions read at once (screenshots: Uploads).
+pub const UPLOADS: usize = 4;
+
 /// How long a password check waits for a hashing permit before 503.
 pub const HASHING_WAIT: Duration = Duration::from_secs(2);
 
@@ -22,21 +25,33 @@ pub enum Bound {
     PublicWrites,
     /// argon2id computations (19 MiB each).
     Hashing,
+    /// Multipart submissions with screenshots.
+    Uploads,
+    /// Image decoding and encoding (about 160 MiB each at the peak).
+    Images,
 }
 
 impl Bound {
-    pub const ALL: &'static [Bound] = &[Bound::PublicWrites, Bound::Hashing];
+    pub const ALL: &'static [Bound] = &[
+        Bound::PublicWrites,
+        Bound::Hashing,
+        Bound::Uploads,
+        Bound::Images,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Bound::PublicWrites => "public_writes",
             Bound::Hashing => "hashing",
+            Bound::Uploads => "uploads",
+            Bound::Images => "images",
         }
     }
 }
 
 pub struct Permits {
     public_writes: Arc<Semaphore>,
+    uploads: Arc<Semaphore>,
     /// One argon2id permit for everyone.
     hashing: Arc<Semaphore>,
     /// One more, only for logins carrying a valid device cookie for their account.
@@ -47,6 +62,7 @@ impl Default for Permits {
     fn default() -> Permits {
         Permits {
             public_writes: Arc::new(Semaphore::new(PUBLIC_WRITES)),
+            uploads: Arc::new(Semaphore::new(UPLOADS)),
             hashing: Arc::new(Semaphore::new(1)),
             hashing_reserved: Arc::new(Semaphore::new(1)),
         }
@@ -58,6 +74,11 @@ impl Permits {
     /// disconnect alike); `None` when all are taken. Never waits.
     pub fn try_public_write(&self) -> Option<OwnedSemaphorePermit> {
         Arc::clone(&self.public_writes).try_acquire_owned().ok()
+    }
+
+    /// An upload permit, released when dropped; `None` when all 4 are taken.
+    pub fn try_upload(&self) -> Option<OwnedSemaphorePermit> {
+        Arc::clone(&self.uploads).try_acquire_owned().ok()
     }
 
     /// A hashing permit within [`HASHING_WAIT`]: a request with a valid device cookie

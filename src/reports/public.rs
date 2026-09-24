@@ -1,11 +1,14 @@
-//! Every public read of reports and notes (moderation: Visibility; change moderation
-//! D2, D6). The only module that names `public_reports` and `public_notes`, and the only
-//! one public routes read reports through; it hands out [`PublicReport`] and
-//! [`PublicNote`] alone.
+//! Every public read of reports, notes and screenshots (moderation: Visibility; change
+//! moderation D2, D6). The only module that names `public_reports`, `public_notes` and
+//! `public_screenshots`, and the only one public routes read reports through; it hands
+//! out [`PublicReport`], [`PublicNote`] and [`Shot`] alone.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::screenshots::store::ID_BYTES;
+pub use crate::screenshots::store::Shot;
 
 /// Reports per list page.
 pub const PAGE_SIZE: usize = 50;
@@ -58,12 +61,14 @@ pub struct PublicNote {
     pub created_at: i64,
 }
 
-/// A report's detail: the report, its Markdown body and its notes, oldest first.
+/// A report's detail: the report, its Markdown body, its notes and screenshots, oldest
+/// first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PublicDetail {
     pub report: PublicReport,
     pub body: String,
     pub notes: Vec<PublicNote>,
+    pub screenshots: Vec<Shot>,
 }
 
 /// A page of a list and the cursor of the next, if any.
@@ -213,11 +218,36 @@ pub fn detail(
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
+    let screenshots = conn
+        .prepare(
+            "SELECT public_id, width, height FROM public_screenshots
+             WHERE report_id = ?1 ORDER BY id",
+        )?
+        .query_map([id], Shot::of)?
+        .collect::<rusqlite::Result<_>>()?;
     Ok(Some(PublicDetail {
         report,
         body,
         notes,
+        screenshots,
     }))
+}
+
+/// Screenshot `id` of public report `number`, as WebP; `None` for any other id, report
+/// or project alike.
+pub fn screenshot(
+    conn: &Connection,
+    project_id: i64,
+    number: i64,
+    id: &[u8; ID_BYTES],
+) -> rusqlite::Result<Option<Vec<u8>>> {
+    conn.query_row(
+        "SELECT s.bytes FROM public_screenshots s JOIN public_reports r ON r.id = s.report_id
+         WHERE r.project_id = ?1 AND r.number = ?2 AND s.public_id = ?3",
+        params![project_id, number, id.as_slice()],
+        |row| row.get(0),
+    )
+    .optional()
 }
 
 /// Whether the project's pages tell bugs and feature requests apart: it takes feature

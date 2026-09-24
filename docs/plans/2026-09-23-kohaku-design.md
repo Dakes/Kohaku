@@ -522,7 +522,10 @@ Per project, off by default; HTML form only.
    full-resolution i16 coefficient planes zune-jpeg keeps for progressive images, which
    `max_alloc` does not see: SOF0/SOF1 charge w×h×bpp, SOF2 w×h×(bpp + 2×components),
    any other SOFn → 422. Progressive JPEGs are thus capped near 11 MP (YCbCr) and 9 MP
-   (CMYK).
+   (CMYK). Before any of this, the upload is rebuilt from its image data alone (no
+   metadata, profiles or comments; lossless, animated or compressed-alpha WebP refused),
+   and WebP adds image-webp's buffers: 2 bytes per pixel for `VP8 `, 8 for `VP8X`
+   (change screenshots D2).
 3. Explicit `image::Limits` on every decoder: max width/height 16384, `max_alloc`
    96 MiB. First frame only.
 4. Only when max(w, h) > 2560: `DynamicImage::thumbnail` to ≤ 2560 px longest edge (no

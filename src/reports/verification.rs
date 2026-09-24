@@ -14,8 +14,8 @@ use serde::Deserialize;
 
 use super::pow::{Binding, PowError, PowPurpose};
 use super::submit::{
-    Public, Shown, challenge_for, form_page, json_error, project_full, read_body, resolve,
-    server_error,
+    Public, Shown, Uploads, challenge_for, form_page, json_error, project_full, read_body, resolve,
+    server_error, uploads,
 };
 use crate::auth::password::{normalize_email, valid_email};
 use crate::db::migrate::DbFailure;
@@ -270,7 +270,7 @@ pub async fn send_form(
             Shown {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 closed: true,
-                ..Shown::empty()
+                ..Shown::empty(Uploads::Off)
             },
         ),
         Err(Refusal::Failed) => server_error(&DbFailure(None)),
@@ -355,15 +355,24 @@ pub async fn check_form(
         return email_step(&app, &public, Some((DEAD, &email)), StatusCode::BAD_REQUEST);
     };
     match check(&app, public.project.id, id, email.clone(), fields.code).await {
-        Ok((Checked::Verified, Some(token))) => form_page(
-            &app,
-            &public,
-            Shown {
-                email_token: Some(&token),
-                closed: project_full(&app, public.project.id).await.unwrap_or(true),
-                ..Shown::empty()
-            },
-        ),
+        Ok((Checked::Verified, Some(token))) => {
+            let (full, uploads) = (
+                project_full(&app, public.project.id).await,
+                uploads(&app, &public.project).await,
+            );
+            match (full, uploads) {
+                (Ok(closed), Ok(uploads)) => form_page(
+                    &app,
+                    &public,
+                    Shown {
+                        email_token: Some(&token),
+                        closed,
+                        ..Shown::empty(uploads)
+                    },
+                ),
+                (Err(failure), _) | (_, Err(failure)) => server_error(&failure),
+            }
+        }
         Ok((Checked::Wrong, _)) => code_page(
             &public,
             &email,

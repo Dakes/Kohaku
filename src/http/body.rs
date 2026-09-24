@@ -35,7 +35,7 @@ pub async fn multipart_layer(
                 .insert(Rejected(Reason::Multipart));
             response
         }
-        Multipart::Rejected | Multipart::Ignored => next.run(request).await,
+        Multipart::Rejected | Multipart::Ignored | Multipart::Accepted => next.run(request).await,
     }
 }
 

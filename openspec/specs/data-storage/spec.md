@@ -198,6 +198,9 @@ every 60 minutes. Each run SHALL delete:
   token stops being accepted in the same transaction;
 - audit log entries more than 365 days old;
 - reports rejected as spam more than 30 days ago, with everything stored for them;
+- reporter contacts of reports that entered `fixed`, `closed`, `hidden` or `spam` more than
+  30 days ago;
+- email verification codes past their expiry;
 - sessions past their idle or absolute expiry (admin-auth);
 - reset, setup and invitation tokens used or expired;
 - device cookies (admin-auth) created more than 365 days ago;

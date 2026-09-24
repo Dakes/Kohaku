@@ -25,6 +25,7 @@ use crate::reports::moderate::{
 use crate::reports::{Kind, parse_body, parse_title};
 use crate::routing::AppState;
 use crate::routing::urls::Urls;
+use crate::screenshots::store::{self as screenshots, Shot};
 use crate::time::format_date;
 
 /// Rows a list tab shows.
@@ -290,6 +291,8 @@ struct ReportPage {
     notes: Vec<NoteView>,
     error: Option<&'static str>,
     has_contact: bool,
+    /// URL ids of the report's screenshots, with their sizes.
+    screenshots: Vec<Shot>,
 }
 
 /// A report as the maintainer page reads it.
@@ -304,6 +307,7 @@ struct Stored {
     from_source: i64,
     project_name: String,
     has_contact: bool,
+    screenshots: Vec<Shot>,
 }
 
 fn read_report(
@@ -331,6 +335,7 @@ fn read_report(
                         from_source: 0,
                         project_name: String::new(),
                         has_contact: false,
+                        screenshots: Vec::new(),
                     },
                 ))
             },
@@ -346,6 +351,7 @@ fn read_report(
     stored.from_source = moderate::pending_from_same_source(conn, project_id, number)?;
     stored.project_name = project_info(conn, project_id)?.0;
     stored.has_contact = crate::verify::has_contact(conn, id)?;
+    stored.screenshots = screenshots::list(conn, project_id, number)?;
     Ok(Some(stored))
 }
 
@@ -418,6 +424,7 @@ async fn report_page(
             .map(|((id, body), html)| NoteView { id, body, html })
             .collect(),
         error,
+        screenshots: stored.screenshots,
     });
     if error.is_some() && response.status() == StatusCode::OK {
         *response.status_mut() = StatusCode::UNPROCESSABLE_ENTITY;
@@ -437,6 +444,56 @@ pub async fn show(
         return StatusCode::NOT_FOUND.into_response();
     };
     report_page(&app, &user, &access, number, None).await
+}
+
+/// The report number and screenshot id of a screenshot path.
+fn screenshot_of(path: &[(String, String)]) -> Option<(i64, [u8; screenshots::ID_BYTES])> {
+    let id = path
+        .iter()
+        .find(|(key, _)| key == "id")
+        .and_then(|(_, value)| screenshots::decode_id(value))?;
+    Some((number_of(path)?, id))
+}
+
+/// `GET …/s/{id}`: a screenshot of any report of the project, pending ones included.
+pub async fn screenshot(
+    State(app): State<AppState>,
+    Extension(access): Extension<ProjectAccess>,
+    Path(path): Path<Vec<(String, String)>>,
+) -> Response {
+    let Some((number, id)) = screenshot_of(&path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let project_id = access.project_id;
+    match app
+        .db
+        .read(move |conn| screenshots::bytes(conn, project_id, number, &id))
+        .await
+    {
+        Ok(Some(bytes)) => crate::screenshots::webp_response(bytes),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => server_error(&error.into()),
+    }
+}
+
+/// `POST …/s/{id}/delete`.
+pub async fn delete_screenshot(
+    State(app): State<AppState>,
+    Extension(user): Extension<SessionUser>,
+    Extension(access): Extension<ProjectAccess>,
+    Path(path): Path<Vec<(String, String)>>,
+) -> Response {
+    let Some((number, id)) = screenshot_of(&path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    act(&app, &user, &access, number, move |tx, p, a, now| {
+        if screenshots::delete(tx, p, number, &id, a, now)? {
+            Ok(())
+        } else {
+            Err(ActionError::NotFound)
+        }
+    })
+    .await
 }
 
 /// Runs `work` in one write transaction and answers: `303` to the report page, 404, 409

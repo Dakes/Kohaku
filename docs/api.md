@@ -96,7 +96,9 @@ review, rejected as spam or hidden answers 404, like one that does not exist.
   its `status` is `fixed` too.
 
 `GET {base}/api/v1/reports/{number}` adds `body` (Markdown), `body_html` (sanitized HTML, as
-on the page) and `notes`, each `{"body", "body_html", "created_at"}`, oldest first.
+on the page), `notes`, each `{"body", "body_html", "created_at"}`, oldest first, and
+`screenshots`, the absolute URLs of its WebP screenshots, oldest first. Screenshots can only
+be attached through the web form.
 
 ## Get a challenge
 

@@ -1,4 +1,4 @@
-# Spec Delta
+# screenshots Specification
 
 ## Purpose
 
@@ -6,7 +6,7 @@ Screenshots on reports of projects that enable them: how uploads are bounded, ch
 decoded in memory-safe code and re-encoded to lossy WebP, where they are stored and quotas,
 and how they are served without ever becoming active content (design §6 Screenshots).
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Uploads
 
@@ -29,7 +29,11 @@ report, or not at all.
 
 Each file SHALL be accepted only if its magic bytes are PNG, JPEG or WebP and its header
 shows each side at most 16 384 pixels, at most 24 megapixels and a decode charge (pixels ×
-bytes per pixel, plus for progressive JPEG the coefficient planes) of at most 96 MiB;
+bytes per pixel, plus for progressive JPEG the coefficient planes and for WebP the decoder's
+intermediate buffers) of at most 96 MiB;
+before any decoder reads it, the file SHALL be rebuilt from its image data alone (no
+metadata, colour profile or comment reaches a decoder), and lossless, animated or
+losslessly-compressed-alpha WebP and JPEGs with more than 512 segments SHALL be refused;
 otherwise 422 before decoding. Decoding SHALL use only memory-safe Rust decoders with those
 limits and the first frame only. Images larger than 2560 pixels on the longest side SHALL be
 scaled down to 2560; smaller ones are never scaled up. The result SHALL be encoded as lossy

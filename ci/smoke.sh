@@ -181,7 +181,8 @@ redirect=$(curl_main --output /dev/null --write-out '%{http_code} %{redirect_url
 challenge=$(curl_project --fail "https://$project_host/api/v1/challenge?purpose=submit" \
     | python3 -c 'import json, sys; print(json.load(sys.stdin)["challenge"])') \
     || fail "no challenge on the project host"
-pow=$(python3 - "$challenge" <<'PY'
+solve() {
+    python3 - "$1" <<'PY'
 import hashlib, itertools, sys
 challenge = sys.argv[1]
 for n in itertools.count():
@@ -189,7 +190,8 @@ for n in itertools.count():
         print(f"{challenge}.{n}")
         break
 PY
-)
+}
+pow=$(solve "$challenge")
 submitted=$(curl_project --output /dev/null --write-out '%{http_code}' \
     --header 'Content-Type: application/json' \
     --data "{\"title\": \"Smoke report\", \"body\": \"From *smoke*\", \"pow\": \"$pow\"}" \
@@ -241,6 +243,47 @@ curl_project --fail "https://$project_host/api/v1/reports" | grep -q '"title":"S
     || fail "the approved report is not listed on the project host"
 curl_project --fail "https://$project_host/" | grep -q 'Smoke report' \
     || fail "the project page does not list the approved report"
+
+# Screenshots through Caddy: the admin switches them on, the form takes a PNG after its
+# text fields, and once approved the WebP is served under its own sandbox policy.
+settings=$(curl_main --output /dev/null --write-out '%{http_code}' --cookie "$work/cookies" \
+    --header "Origin: https://$domain" --data-urlencode "csrf=$csrf" \
+    --data-urlencode "name=Smoke demo" --data-urlencode "public_host=$project_host" \
+    --data-urlencode "screenshots_enabled=on" --data-urlencode "plus_one_enabled=on" \
+    "https://$domain/admin/p/demo/settings")
+[ "$settings" = 303 ] || fail "switching screenshots on: $settings"
+curl_project --fail "https://$project_host/new" | grep -q 'enctype="multipart/form-data"' \
+    || fail "the form takes no screenshots"
+python3 - "$work/shot.png" <<'PY'
+import struct, sys, zlib
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+rows = b"".join(b"\0" + bytes(v for x in range(64) for v in (x * 4, y * 5, 128)) for y in range(48))
+png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 48, 8, 2, 0, 0, 0))
+open(sys.argv[1], "wb").write(png + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+PY
+challenge=$(curl_project --fail "https://$project_host/api/v1/challenge?purpose=submit" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["challenge"])') \
+    || fail "no challenge on the project host"
+pow=$(solve "$challenge")
+uploaded=$(curl_project --output /dev/null --write-out '%{http_code}' \
+    --header "Origin: https://$project_host" --form "pow=$pow" --form "title=Smoke screenshot" \
+    --form "body=With a picture" --form "screenshot=@$work/shot.png;type=image/png" \
+    "https://$project_host/new")
+[ "$uploaded" = 303 ] || fail "report with a screenshot: $uploaded"
+approved=$(curl_main --output /dev/null --write-out '%{http_code}' --cookie "$work/cookies" \
+    --header "Origin: https://$domain" --data-urlencode "csrf=$csrf" \
+    "https://$domain/admin/p/demo/r/2/approve")
+[ "$approved" = 303 ] || fail "approving the report with a screenshot: $approved"
+shot=$(curl_project --fail "https://$project_host/api/v1/reports/2" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["screenshots"][0])') \
+    || fail "the report lists no screenshot"
+curl_project --fail --dump-header "$work/shot.headers" --output "$work/shot.webp" "$shot" \
+    || fail "fetching the screenshot"
+grep -qi '^content-type: image/webp' "$work/shot.headers" || fail "screenshot content type"
+grep -qi "^content-security-policy: default-src 'none'; frame-ancestors 'none'; sandbox" \
+    "$work/shot.headers" || fail "screenshot CSP"
+[ "$(head -c 4 "$work/shot.webp")" = RIFF ] || fail "the screenshot is no WebP"
 
 # Forged X-Forwarded-For through Caddy: every request still counts against the client's
 # own read budget (300 per minute), so a burst of 400 ends in 429s.

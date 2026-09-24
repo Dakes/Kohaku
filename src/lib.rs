@@ -29,6 +29,7 @@ pub mod pages;
 pub mod projects;
 pub mod reports;
 pub mod routing;
+pub mod screenshots;
 pub mod serve;
 pub mod text;
 pub mod time;

@@ -8,6 +8,13 @@
 <p class="notice">Closed: {{ reason }}</p>
 {%- endif %}
 <div class="markdown">{{ body_html|safe }}</div>
+{%- if !screenshots.is_empty() %}
+<div class="screenshots">
+{%- for shot in screenshots %}
+<figure><a href="{{ shot.src }}"><img src="{{ shot.src }}" width="{{ shot.width }}" height="{{ shot.height }}" alt="Screenshot {{ loop.index }}" loading="lazy"></a></figure>
+{%- endfor %}
+</div>
+{%- endif %}
 {%- if !notes.is_empty() %}
 <h2>Notes from the maintainers</h2>
 {%- for note in notes %}

@@ -204,3 +204,21 @@ section.note {
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
+
+.screenshots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.screenshots figure {
+  margin: 0;
+  max-width: 100%;
+}
+
+.screenshots img {
+  display: block;
+  max-width: min(100%, 24rem);
+  height: auto;
+  border: 1px solid var(--line);
+}

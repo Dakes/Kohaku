@@ -20,6 +20,7 @@ use crate::auth::{AuthError, Role};
 use crate::pages::{Chrome, html};
 use crate::projects::Project;
 use crate::routing::AppState;
+use crate::screenshots::store as screenshots;
 
 /// What `admin_base.html` shows of the signed-in account.
 pub struct Nav {
@@ -55,6 +56,10 @@ struct Home {
     /// The projects the user may work on (every project for the admin), each with its
     /// pending, open and in-progress counts.
     projects: Vec<(Project, (i64, i64, i64))>,
+    /// For the admin: whether the instance's screenshot quota is full, and the projects
+    /// taking screenshots whose own quota is (screenshots: Quotas).
+    instance_quota_full: bool,
+    projects_quota_full: Vec<String>,
 }
 
 /// `GET /admin`: the signed-in home, listing the projects the user may work on.
@@ -63,6 +68,7 @@ pub async fn home(
     Extension(user): Extension<SessionUser>,
 ) -> Response {
     let (id, role) = (user.user_id, user.role);
+    let (project_mib, instance_mib) = app.screenshot_quota_mib;
     let listed = app
         .db
         .read(move |conn| {
@@ -70,17 +76,29 @@ pub async fn home(
                 Role::Admin => crate::projects::list(conn)?,
                 Role::Maintainer => crate::projects::granted(conn, id)?,
             };
-            projects
+            let mut quotas = (false, Vec::new());
+            if role == Role::Admin {
+                quotas.0 = screenshots::instance_full(conn, instance_mib)?;
+                for project in &projects {
+                    if project.settings.screenshots_enabled
+                        && screenshots::project_full(conn, project.id, project_mib)?
+                    {
+                        quotas.1.push(project.settings.name.clone());
+                    }
+                }
+            }
+            let projects = projects
                 .into_iter()
                 .map(|project| {
                     let counts = crate::reports::moderate::counts(conn, project.id)?;
                     Ok((project, counts))
                 })
-                .collect::<rusqlite::Result<Vec<_>>>()
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok::<_, rusqlite::Error>((projects, quotas))
         })
         .await;
-    let projects = match listed {
-        Ok(projects) => projects,
+    let (projects, (instance_quota_full, projects_quota_full)) = match listed {
+        Ok(listed) => listed,
         Err(error) => return server_error(&error.into()),
     };
     html(&Home {
@@ -89,6 +107,8 @@ pub async fn home(
         role: user.role.as_str(),
         totp_enrolled: user.totp_enrolled,
         projects,
+        instance_quota_full,
+        projects_quota_full,
     })
 }
 

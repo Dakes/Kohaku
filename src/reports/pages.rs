@@ -8,7 +8,7 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 
-use super::public::{self, Cursor, Page, PublicDetail, PublicReport, Tab};
+use super::public::{self, Cursor, Page, PublicDetail, PublicReport, Shot, Tab};
 use super::submit::{Public, json_error, redirect, resolve, server_error};
 use crate::db::migrate::DbFailure;
 use crate::markdown::{Html, Links, render_html};
@@ -104,6 +104,11 @@ fn report_url(app: &AppState, public: &Public, number: i64) -> String {
     }
 }
 
+/// The path of a report's screenshot under the project's base.
+fn screenshot_path(number: i64, shot: &Shot) -> String {
+    format!("/r/{number}/s/{}", shot.url_id())
+}
+
 async fn page_of(
     app: &AppState,
     project_id: i64,
@@ -185,6 +190,12 @@ struct NoteView {
     html: Html,
 }
 
+struct ShotView {
+    src: String,
+    width: i64,
+    height: i64,
+}
+
 #[derive(Template)]
 #[template(path = "public_report.html")]
 struct ReportPage<'a> {
@@ -202,6 +213,7 @@ struct ReportPage<'a> {
     /// Sanitized by the Markdown pipeline.
     body_html: Html,
     notes: Vec<NoteView>,
+    screenshots: Vec<ShotView>,
 }
 
 async fn project(
@@ -319,7 +331,48 @@ pub async fn report_page(
                 html,
             })
             .collect(),
+        screenshots: detail
+            .screenshots
+            .iter()
+            .map(|shot| ShotView {
+                src: format!("{}{}", public.base, screenshot_path(report.number, shot)),
+                width: shot.width,
+                height: shot.height,
+            })
+            .collect(),
     })
+}
+
+/// `GET /r/{n}/s/{id}`: a public report's screenshot, under its own sandbox CSP.
+pub async fn screenshot(
+    State(app): State<AppState>,
+    params: RawPathParams,
+    host_project: Option<Extension<ProjectId>>,
+    Path(path): Path<Vec<(String, String)>>,
+) -> Response {
+    let public = match project(&app, &params, host_project).await {
+        Ok(Some(public)) => public,
+        Ok(None) => return StatusCode::NOT_FOUND.into_response(),
+        Err(failure) => return server_error(&failure),
+    };
+    let number = number_param(&path);
+    let id = path
+        .iter()
+        .find(|(name, _)| name == "id")
+        .and_then(|(_, value)| crate::screenshots::store::decode_id(value));
+    let (Some(number), Some(id)) = (number, id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let project_id = public.project.id;
+    match app
+        .db
+        .read(move |conn| public::screenshot(conn, project_id, number, &id))
+        .await
+    {
+        Ok(Some(bytes)) => crate::screenshots::webp_response(bytes),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(error) => server_error(&error.into()),
+    }
 }
 
 fn number_param(path: &[(String, String)]) -> Option<i64> {
@@ -402,6 +455,19 @@ pub async fn report_json_route(
     let mut json = report_json(&app, &public, &detail.report);
     json["body"] = detail.body.into();
     json["body_html"] = body_html.to_string().into();
+    json["screenshots"] = detail
+        .screenshots
+        .iter()
+        .map(|shot| {
+            let path = screenshot_path(detail.report.number, shot);
+            match &public.project.settings.public_host {
+                Some(host) => format!("{}{path}", Urls::project_origin(host)),
+                None => app.urls.main(&format!("/p/{}{path}", public.project.slug)),
+            }
+            .into()
+        })
+        .collect::<Vec<serde_json::Value>>()
+        .into();
     json["notes"] = detail
         .notes
         .iter()

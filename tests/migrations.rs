@@ -370,6 +370,13 @@ const SHIPPED_SAMPLES: Samples = &[
         "contact_tokens",
         Some("INSERT INTO contact_tokens (token_hash, report_id) VALUES (zeroblob(32), 1)"),
     ),
+    (
+        "screenshots",
+        Some(
+            "INSERT INTO screenshots (public_id, report_id, width, height, size, bytes)
+             VALUES (zeroblob(16), 1, 640, 480, 3, x'524946')",
+        ),
+    ),
 ];
 
 /// Migrates a new database to each version k, inserts a sample row into every table,

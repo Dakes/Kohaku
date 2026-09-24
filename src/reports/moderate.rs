@@ -237,6 +237,9 @@ pub fn transition(
         _ => Action::ReportStatus,
     };
     audit(tx, actor, action, Target::Report(id), now)?;
+    if to == Status::Spam {
+        crate::screenshots::store::delete_all(tx, id)?;
+    }
     if matches!(
         to,
         Status::Open | Status::InProgress | Status::Fixed | Status::Closed

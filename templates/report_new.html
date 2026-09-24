@@ -22,7 +22,7 @@
 <p class="notice">Reporting as {{ email }}. You get a mail when the report moves.</p>
 {%- endif %}
 <noscript><p class="error">This form needs JavaScript: it does a few seconds of work in your browser to keep spam out.</p></noscript>
-<form method="post" action="{{ base }}/new" class="stacked" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
+<form method="post" action="{{ base }}/new"{% if uploads_open %} enctype="multipart/form-data"{% endif %} class="stacked" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
 <input type="hidden" name="pow" value="">
 {%- if let Some(token) = email_token %}
 <input type="hidden" name="email_token" value="{{ token }}">
@@ -40,6 +40,12 @@
 <label for="body">Description (Markdown; links allowed, no images or HTML)</label>
 <textarea id="body" name="body" rows="12">
 {{ body }}</textarea>
+{%- if uploads_open %}
+<label for="screenshot">Screenshots (optional: up to 3 PNG, JPEG or WebP images, 8 MB each)</label>
+<input id="screenshot" name="screenshot" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+{%- else if uploads_full %}
+<p class="notice">Screenshots cannot be added right now: the storage for them is full.</p>
+{%- endif %}
 <p class="pow-status notice" role="status"></p>
 <button type="submit" disabled>Send the report</button>
 </form>

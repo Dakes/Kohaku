@@ -56,7 +56,9 @@ Each row SHALL record its kind, exactly one recipient, subject, plain-text body,
 
 Every email SHALL be exactly one `text/plain; charset=utf-8` part, with no HTML, multipart structure or attachments.
 
-- `From` and the envelope sender SHALL be the configured sender; `To` and the envelope SHALL name only the row's address, without display name; no `Cc`, `Bcc` or `Reply-To` SHALL be set.
+- `From` and the envelope sender SHALL be the configured sender; `To` and the envelope SHALL name only the row's address, without display name; no `Cc`, `Bcc` or `Reply-To` SHALL be set. The only other headers a mail kind may add are
+  `List-Unsubscribe` and `List-Unsubscribe-Post` with values built from the URL builder
+  (reporter-verification).
 - User-supplied text SHALL appear only in the subject and body. Every absolute URL SHALL come from the URL builder (configured hosts only, host-routing capability), never from request headers.
 - The one `Subject` header SHALL have every control character (Unicode category Cc), U+2028 and U+2029 removed, and if then longer than 200 characters (Unicode scalar values) SHALL be cut to its first 199 plus `…` (U+2026), never splitting a character or failing.
 

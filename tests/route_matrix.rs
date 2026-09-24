@@ -30,7 +30,8 @@ async fn harness() -> Harness {
             vec![],
         )
         .await;
-    // Report 1, public, with note 1: every report route's example names them.
+    // Report 1, public, with note 1 and screenshot `AAAA…` (16 zero bytes): every report
+    // route's example names them.
     harness
         .exec(
             "INSERT INTO reports (project_id, number, kind, title, body, status,
@@ -43,6 +44,13 @@ async fn harness() -> Harness {
         .exec(
             "INSERT INTO report_notes (report_id, body, created_at, updated_at)
              VALUES (1, 'A note', 1, 1)",
+            vec![],
+        )
+        .await;
+    harness
+        .exec(
+            "INSERT INTO screenshots (public_id, report_id, width, height, size, bytes)
+             VALUES (zeroblob(16), 1, 1, 1, 4, x'52494646')",
             vec![],
         )
         .await;
@@ -103,6 +111,11 @@ fn check_headers(response: &axum::http::Response<Body>, route: &Route, method: &
         Csp::Release => assert_eq!(
             header_values(response, "content-security-policy"),
             [CSP],
+            "{what}"
+        ),
+        Csp::Screenshot => assert_eq!(
+            header_values(response, "content-security-policy"),
+            [kohaku::screenshots::SCREENSHOT_CSP],
             "{what}"
         ),
     }
@@ -167,14 +180,27 @@ async fn route_table_matches_its_declarations() {
                 );
             }
         }
+        let pattern = match route.path {
+            RoutePath::Pattern(pattern) => pattern,
+            RoutePath::Fallback => "",
+        };
         match route.csp {
             Csp::Release => {}
+            // Only served screenshots, which are never pages.
+            Csp::Screenshot => assert!(pattern.ends_with("/s/{id}"), "{label}"),
         }
         assert!(!OWN_HEADER_ALLOWLIST.contains(&label.as_str()));
         match route.body {
             BodyClass::Default => {
                 assert_eq!(route.body.cap(), 65_536);
                 assert_eq!(route.body.deadline().as_secs(), 15);
+            }
+            // Only the report form, which takes screenshots.
+            BodyClass::Upload => {
+                assert_eq!(route.body.cap(), 26_214_400);
+                assert_eq!(route.body.deadline().as_secs(), 120);
+                assert!(pattern == "/new" || pattern == "/p/{slug}/new", "{label}");
+                assert_eq!(route.multipart, Multipart::Accepted, "{label}");
             }
         }
         match route.multipart {
@@ -185,6 +211,7 @@ async fn route_table_matches_its_declarations() {
                 RoutePath::Pattern("/unsubscribe/{token}"),
                 "{label}"
             ),
+            Multipart::Accepted => assert_eq!(route.body, BodyClass::Upload, "{label}"),
         }
         match route.headerless {
             Headerless::NotExempt => {}
@@ -449,7 +476,7 @@ async fn caps_multipart_rate_and_unknown_hosts() {
                 .send(
                     request("POST", host, &route.example)
                         .header("origin", origin(host))
-                        .header("content-length", "65537")
+                        .header("content-length", (route.body.cap() + 1).to_string())
                         .body(Body::empty())
                         .unwrap(),
                 )

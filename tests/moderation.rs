@@ -848,6 +848,7 @@ async fn the_read_api_fields() {
                 "body_html": "<p>A <strong>note</strong></p>\n",
                 "created_at": "1970-01-01T00:01:00Z",
             }],
+            "screenshots": [],
         })
     );
     // +1 off: its count is null. A custom domain moves the URL and the page there.

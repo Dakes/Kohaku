@@ -16,10 +16,12 @@ use crate::db::migrate::DbFailure;
 use crate::http::ClientAddr;
 use crate::http::errors::OwnBody;
 use crate::keys::KEY_BYTES;
+use crate::limits::permits::{Bound, busy};
 use crate::pages::{Chrome, html};
 use crate::projects::{self, Project, Settings};
 use crate::routing::AppState;
 use crate::routing::hosts::ProjectId;
+use crate::routing::table::BodyClass;
 
 /// A project as a public route found it.
 pub(crate) struct Public {
@@ -138,6 +140,9 @@ struct FormPage<'a> {
     /// On projects that require an address: the verified-email token and its address.
     email_token: Option<&'a str>,
     email: Option<&'a str>,
+    /// Screenshot inputs shown; `false` with `uploads_full` for a full quota.
+    uploads_open: bool,
+    uploads_full: bool,
 }
 
 #[derive(Template)]
@@ -146,6 +151,35 @@ struct ReceivedPage<'a> {
     chrome: Chrome,
     name: &'a str,
     base: &'a str,
+}
+
+/// Whether the form takes screenshots now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Uploads {
+    /// The project takes none.
+    Off,
+    Open,
+    /// A quota is full: text only for now.
+    Full,
+}
+
+/// The project's screenshot state: its switch, then both quotas.
+pub(crate) async fn uploads(app: &AppState, project: &Project) -> Result<Uploads, DbFailure> {
+    if !project.settings.screenshots_enabled {
+        return Ok(Uploads::Off);
+    }
+    let (id, quotas) = (project.id, app.screenshot_quota_mib);
+    let full = app
+        .db
+        .read(move |conn| {
+            crate::screenshots::store::quota_full(conn, id, quotas).map_err(DbFailure::from)
+        })
+        .await?;
+    Ok(if full.is_some() {
+        Uploads::Full
+    } else {
+        Uploads::Open
+    })
 }
 
 /// What the form showed and how it is answered.
@@ -157,10 +191,12 @@ pub(crate) struct Shown<'a> {
     pub(crate) body: &'a str,
     pub(crate) kind: &'a str,
     pub(crate) email_token: Option<&'a str>,
+    pub(crate) uploads: Uploads,
 }
 
 impl Shown<'_> {
-    pub(crate) fn empty() -> Shown<'static> {
+    /// A form without text or message; `uploads` as the project's settings and quotas say.
+    pub(crate) fn empty(uploads: Uploads) -> Shown<'static> {
         Shown {
             status: StatusCode::OK,
             error: None,
@@ -169,6 +205,7 @@ impl Shown<'_> {
             body: "",
             kind: "",
             email_token: None,
+            uploads,
         }
     }
 }
@@ -196,6 +233,8 @@ pub(crate) fn form_page(app: &AppState, public: &Public, shown: Shown<'_>) -> Re
         kind: shown.kind,
         email_token: verified.as_ref().and(shown.email_token),
         email: verified.as_ref().map(|v| v.email.as_str()),
+        uploads_open: shown.uploads == Uploads::Open,
+        uploads_full: shown.uploads == Uploads::Full,
     });
     if response.status() == StatusCode::OK && shown.status != StatusCode::OK {
         *response.status_mut() = shown.status;
@@ -230,16 +269,17 @@ pub async fn form(
     if public.project.settings.require_email && full == Ok(false) {
         return super::verification::email_step(&app, &public, None, StatusCode::OK);
     }
-    match full {
-        Ok(closed) => form_page(
+    let state = uploads(&app, &public.project).await;
+    match (full, state) {
+        (Ok(closed), Ok(uploads)) => form_page(
             &app,
             &public,
             Shown {
                 closed,
-                ..Shown::empty()
+                ..Shown::empty(uploads)
             },
         ),
-        Err(failure) => server_error(&failure),
+        (Err(failure), _) | (_, Err(failure)) => server_error(&failure),
     }
 }
 
@@ -287,22 +327,53 @@ enum Outcome {
     Failed(DbFailure),
 }
 
-/// Steps 5 and 6 of the check order, after the honeypot: proof of work (consumed),
-/// fields, Markdown, then the capped insert under a public-write permit.
-async fn process(
+/// A submission whose text passed every check: proof of work consumed, token reserved.
+pub(crate) struct Ready {
+    report: NewReport,
+    verified: Option<Reservation>,
+}
+
+/// A verified address reserved for one submission. Dropped before [`Reservation::disarm`]
+/// (a refusal, a timed-out or abandoned request), it is given back so the reporter can
+/// submit again with the same verification.
+struct Reservation {
+    app: AppState,
+    verified: crate::verify::Verified,
+    kept: bool,
+}
+
+impl Reservation {
+    /// Hands the verification over to a write that may commit even if this request is
+    /// dropped meanwhile: from now on only an explicit release gives it back.
+    fn disarm(mut self) -> crate::verify::Verified {
+        self.kept = true;
+        self.verified.clone()
+    }
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        if !self.kept {
+            self.app.pow.release(self.verified.id);
+        }
+    }
+}
+
+/// Steps 5 of the check order for the text: proof of work (consumed), the verified-email
+/// token (reserved), fields, Markdown. Nothing is stored.
+async fn precheck(
     app: &AppState,
     project: &Project,
-    source: [u8; KEY_BYTES],
     sent: &Sent,
     kind_required: bool,
-) -> Outcome {
+) -> Result<Ready, Outcome> {
     match app
         .pow
         .verify(&sent.pow, binding(project), app.clock.unix())
     {
         Ok(()) => {}
-        Err(PowError::Invalid) => return Outcome::PowInvalid,
-        Err(PowError::Full) => return Outcome::PowFull,
+        Err(PowError::Invalid) => return Err(Outcome::PowInvalid),
+        Err(PowError::Full) => return Err(Outcome::PowFull),
     }
     // The address comes only from the token, which is used once.
     let verified = if project.settings.require_email {
@@ -312,77 +383,89 @@ async fn process(
             .as_deref()
             .and_then(|token| crate::verify::read_token(&app.verify, token, project.id, now))
         else {
-            return Outcome::Invalid(Problem {
+            return Err(Outcome::Invalid(Problem {
                 field: super::Field::EmailToken,
                 message: "Verify your email address first; a verification lasts 30 minutes.",
-            });
+            }));
         };
         match app.pow.reserve(verified.id, verified.expires_at, now) {
-            Ok(()) => Some(verified),
-            Err(PowError::Full) => return Outcome::PowFull,
+            Ok(()) => Some(Reservation {
+                app: app.clone(),
+                verified,
+                kept: false,
+            }),
+            Err(PowError::Full) => return Err(Outcome::PowFull),
             Err(PowError::Invalid) => {
-                return Outcome::Invalid(Problem {
+                return Err(Outcome::Invalid(Problem {
                     field: super::Field::EmailToken,
                     message: "This verification was used already. Verify your address again.",
-                });
+                }));
             }
         }
     } else {
         None
     };
-    let outcome =
-        checked_insert(app, project, source, sent, kind_required, verified.as_ref()).await;
-    // A failed insert gives the verification back for another try.
-    if let Some(verified) = &verified
-        && !matches!(outcome, Outcome::Created)
-    {
-        app.pow.release(verified.id);
-    }
-    outcome
+    let ready = Ready {
+        report: NewReport {
+            kind: super::Kind::Bug,
+            title: String::new(),
+            body: String::new(),
+        },
+        verified,
+    };
+    let report = checked_fields(project, sent, kind_required).await?;
+    Ok(Ready { report, ..ready })
 }
 
-/// Fields, Markdown, then the capped insert with the contact, under a public-write permit.
-async fn checked_insert(
+/// Fields, then Markdown.
+async fn checked_fields(
+    project: &Project,
+    sent: &Sent,
+    kind_required: bool,
+) -> Result<NewReport, Outcome> {
+    let report = parse_title(&sent.title)
+        .and_then(|title| {
+            let body = parse_body(&sent.body)?;
+            let kind = parse_kind(
+                sent.kind.as_deref(),
+                project.settings.features_enabled,
+                kind_required,
+            )?;
+            Ok(NewReport { kind, title, body })
+        })
+        .map_err(Outcome::Invalid)?;
+    let source_text = report.body.clone();
+    match tokio::task::spawn_blocking(move || crate::markdown::check(&source_text)).await {
+        Ok(Ok(())) => Ok(report),
+        Ok(Err(refused)) => Err(Outcome::Invalid(Problem {
+            field: super::Field::Body,
+            message: refused.message(),
+        })),
+        Err(_) => {
+            tracing::error!("rendering a report body panicked");
+            Err(Outcome::Failed(DbFailure(None)))
+        }
+    }
+}
+
+/// Step 6: the capped insert with the contact and the screenshots, under a public-write
+/// permit; only a stored report keeps the verification.
+async fn store(
     app: &AppState,
     project: &Project,
     source: [u8; KEY_BYTES],
-    sent: &Sent,
-    kind_required: bool,
-    verified: Option<&crate::verify::Verified>,
+    ready: Ready,
+    images: Vec<crate::screenshots::Encoded>,
 ) -> Outcome {
-    let fields = parse_title(&sent.title).and_then(|title| {
-        let body = parse_body(&sent.body)?;
-        let kind = parse_kind(
-            sent.kind.as_deref(),
-            project.settings.features_enabled,
-            kind_required,
-        )?;
-        Ok(NewReport { kind, title, body })
-    });
-    let report = match fields {
-        Ok(report) => report,
-        Err(problem) => return Outcome::Invalid(problem),
-    };
-    let source_text = report.body.clone();
-    match tokio::task::spawn_blocking(move || crate::markdown::check(&source_text)).await {
-        Ok(Ok(())) => {}
-        Ok(Err(refused)) => {
-            return Outcome::Invalid(Problem {
-                field: super::Field::Body,
-                message: refused.message(),
-            });
-        }
-        Err(_) => {
-            tracing::error!("rendering a report body panicked");
-            return Outcome::Failed(DbFailure(None));
-        }
-    }
     let Some(permit) = app.permits.try_public_write() else {
         return Outcome::Busy;
     };
     let (project_id, now) = (project.id, app.clock.unix());
     let (wakeup, urls) = (app.outbox.clone(), app.urls.clone());
-    let email = verified.map(|v| v.email.clone());
+    // A cancelled request cannot stop the write, so a dropped handler keeps it used.
+    let verified = ready.verified.map(Reservation::disarm);
+    let email = verified.as_ref().map(|v| v.email.clone());
+    let report = ready.report.clone();
     let inserted =
         app.db
             .write(move |tx| {
@@ -391,6 +474,14 @@ async fn checked_insert(
                 if let Some(email) = &email {
                     crate::verify::add_contact(tx, inserted.id, email)?;
                 }
+                crate::screenshots::store::insert(tx, inserted.id, &images).map_err(|error| {
+                    match error {
+                        crate::screenshots::store::StoreError::Database(error) => error.into(),
+                        crate::screenshots::store::StoreError::Random(_) => {
+                            InsertError::Database(DbFailure(None))
+                        }
+                    }
+                })?;
                 crate::notifications::reports_waiting(tx, &wakeup, &urls, project_id, now)
                     .map_err(|error| match error {
                         crate::mail::outbox::EnqueueError::Database(error) => error.into(),
@@ -402,11 +493,29 @@ async fn checked_insert(
                 Ok(inserted)
             })
             .await;
-    match inserted {
-        Ok(_) => Outcome::Created,
+    let outcome = match inserted {
+        Ok(_) => return Outcome::Created,
         Err(InsertError::Capped(cap)) => Outcome::Capped(cap),
         Err(InsertError::NoProject) => Outcome::NoProject,
         Err(InsertError::Database(failure)) => Outcome::Failed(failure),
+    };
+    if let Some(verified) = verified {
+        app.pow.release(verified.id);
+    }
+    outcome
+}
+
+/// Steps 5 and 6 for a submission without screenshots.
+async fn process(
+    app: &AppState,
+    project: &Project,
+    source: [u8; KEY_BYTES],
+    sent: &Sent,
+    kind_required: bool,
+) -> Outcome {
+    match precheck(app, project, sent, kind_required).await {
+        Ok(ready) => store(app, project, source, ready, Vec::new()).await,
+        Err(outcome) => outcome,
     }
 }
 
@@ -436,7 +545,7 @@ const POW_INVALID: &str =
     "The form expired or was already sent. It has been prepared again: send it once more.";
 const BUSY: &str = "The server is busy. Try again in a moment.";
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default, Clone)]
 struct FormFields {
     #[serde(default)]
     title: String,
@@ -448,6 +557,21 @@ struct FormFields {
     #[serde(default)]
     pow: String,
     email_token: Option<String>,
+}
+
+impl FormFields {
+    /// One multipart text field; unknown names are ignored, as in the urlencoded form.
+    fn set(&mut self, name: &str, value: String) {
+        match name {
+            "title" => self.title = value,
+            "body" => self.body = value,
+            "kind" => self.kind = Some(value),
+            "website" => self.website = value,
+            "pow" => self.pow = value,
+            "email_token" => self.email_token = Some(value),
+            _ => {}
+        }
+    }
 }
 
 /// `POST /new` (form-urlencoded): `303` to `received`, or the form again with the
@@ -468,12 +592,16 @@ pub async fn submit_form(
         Ok(checked) => checked,
         Err(failure) => return server_error(&failure),
     };
+    let uploads = match uploads(&app, &public.project).await {
+        Ok(uploads) => uploads,
+        Err(failure) => return server_error(&failure),
+    };
     match cap {
         Some(Cap::Source) => {
             let shown = Shown {
                 status: StatusCode::TOO_MANY_REQUESTS,
                 error: Some(TOO_MANY_PENDING),
-                ..Shown::empty()
+                ..Shown::empty(uploads)
             };
             return form_page(&app, &public, shown);
         }
@@ -481,37 +609,37 @@ pub async fn submit_form(
             let shown = Shown {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 closed: true,
-                ..Shown::empty()
+                ..Shown::empty(Uploads::Off)
             };
             return form_page(&app, &public, shown);
         }
         None => {}
     }
-    let (parts, body) = request.into_parts();
-    let Some(bytes) = read_body(body).await else {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
-    };
-    let request = Request::from_parts(parts, Body::from(bytes));
-    let fields = match Form::<FormFields>::from_request(request, &()).await {
-        Ok(Form(fields)) => fields,
-        // The error layer writes the body: 415 for another content type, else 400.
-        Err(axum::extract::rejection::FormRejection::InvalidFormContentType(_)) => {
+    let received_path = format!("{}/received", public.base);
+    // Held while a multipart body is read and its images processed.
+    let mut _upload_permit = None;
+    let parsed = if crate::http::body::is_multipart(request.headers()) {
+        if uploads == Uploads::Off {
             return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
         }
-        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+        let Some(permit) = app.permits.try_upload() else {
+            return busy(Bound::Uploads);
+        };
+        _upload_permit = Some(permit);
+        read_upload(&app, &public.project, request, uploads).await
+    } else {
+        read_form(request).await
     };
-    let received_path = format!("{}/received", public.base);
-    if !fields.website.is_empty() {
-        return see_other(&received_path);
-    }
-    let sent = Sent {
-        title: fields.title,
-        body: fields.body,
-        kind: fields.kind,
-        pow: fields.pow,
-        email_token: fields.email_token,
+    let Received {
+        sent,
+        checked,
+        files,
+        refusal,
+    } = match parsed {
+        Parsed::Honeypot => return see_other(&received_path),
+        Parsed::Refused(response) => return response,
+        Parsed::Form(received) => *received,
     };
-    let outcome = process(&app, &public.project, source, &sent, true).await;
     let again = |status: StatusCode, error: &'static str| {
         let shown = Shown {
             status,
@@ -521,8 +649,38 @@ pub async fn submit_form(
             body: &sent.body,
             kind: sent.kind.as_deref().unwrap_or_default(),
             email_token: sent.email_token.as_deref(),
+            uploads,
         };
         form_page(&app, &public, shown)
+    };
+    if let Some(message) = refusal {
+        return again(StatusCode::UNPROCESSABLE_ENTITY, message);
+    }
+    let checked = match checked {
+        Some(checked) => checked,
+        None => precheck(&app, &public.project, &sent, true).await,
+    };
+    let outcome = match checked {
+        Err(outcome) => outcome,
+        Ok(ready) => {
+            let mut images = Vec::with_capacity(files.len());
+            for file in files {
+                let Some(permit) = app.image_jobs.try_take() else {
+                    let mut response = busy(Bound::Images);
+                    response
+                        .headers_mut()
+                        .insert(header::RETRY_AFTER, HeaderValue::from_static("5"));
+                    return response;
+                };
+                match crate::screenshots::process(permit, file).await {
+                    Ok(image) => images.push(image),
+                    Err(refused) => {
+                        return again(StatusCode::UNPROCESSABLE_ENTITY, refused.message());
+                    }
+                }
+            }
+            store(&app, &public.project, source, ready, images).await
+        }
     };
     match outcome {
         Outcome::Created => see_other(&received_path),
@@ -534,13 +692,206 @@ pub async fn submit_form(
             let shown = Shown {
                 status: StatusCode::SERVICE_UNAVAILABLE,
                 closed: true,
-                ..Shown::empty()
+                ..Shown::empty(Uploads::Off)
             };
             form_page(&app, &public, shown)
         }
         Outcome::NoProject => StatusCode::NOT_FOUND.into_response(),
         Outcome::Failed(failure) => server_error(&failure),
     }
+}
+
+/// Text fields of a form body, at most this many bytes together.
+const TEXT_MAX: usize = 64 * 1024;
+
+/// Parts of a multipart body at most.
+const PARTS_MAX: usize = 12;
+
+/// A form body as read.
+enum Parsed {
+    /// The honeypot was filled: answered as a success, nothing more read.
+    Honeypot,
+    /// The answer already (413, 400, 422 for files).
+    Refused(Response),
+    Form(Box<Received>),
+}
+
+/// A form body as read, with what the upload path already checked.
+struct Received {
+    sent: Sent,
+    /// The text checks, when an upload ran them before its first file.
+    checked: Option<Result<Ready, Outcome>>,
+    files: Vec<Vec<u8>>,
+    /// Why the upload's files were refused (422, the form shown again).
+    refusal: Option<&'static str>,
+}
+
+const TOO_MANY_FILES: &str = "At most 3 screenshots per report.";
+const FILE_TOO_LARGE: &str = "A screenshot is larger than 8 MB.";
+const UPLOADS_FULL: &str = "Screenshots cannot be added right now: the storage for them is full.";
+
+fn sent_of(fields: FormFields) -> Sent {
+    Sent {
+        title: fields.title,
+        body: fields.body,
+        kind: fields.kind,
+        pow: fields.pow,
+        email_token: fields.email_token,
+    }
+}
+
+/// A form-urlencoded body of at most 64 KiB.
+async fn read_form(request: Request) -> Parsed {
+    let refused = |status: StatusCode| Parsed::Refused(status.into_response());
+    let (parts, body) = request.into_parts();
+    // The route's 120 s deadline is for uploads; a plain form keeps the default one.
+    let read = tokio::time::timeout(
+        BodyClass::Default.deadline(),
+        axum::body::to_bytes(body, TEXT_MAX),
+    );
+    let bytes = match read.await {
+        Ok(Ok(bytes)) => bytes,
+        Ok(Err(_)) => return refused(StatusCode::PAYLOAD_TOO_LARGE),
+        Err(_) => return refused(StatusCode::REQUEST_TIMEOUT),
+    };
+    let request = Request::from_parts(parts, Body::from(bytes));
+    let fields = match Form::<FormFields>::from_request(request, &()).await {
+        Ok(Form(fields)) => fields,
+        // The error layer writes the body: 415 for another content type, else 400.
+        Err(axum::extract::rejection::FormRejection::InvalidFormContentType(_)) => {
+            return refused(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        }
+        Err(_) => return refused(StatusCode::BAD_REQUEST),
+    };
+    if !fields.website.is_empty() {
+        return Parsed::Honeypot;
+    }
+    Parsed::Form(Box::new(Received {
+        sent: sent_of(fields),
+        checked: None,
+        files: Vec::new(),
+        refusal: None,
+    }))
+}
+
+/// A multipart body: text fields first (64 KiB together), then up to 3 files of 8 MiB,
+/// at most 12 parts. The text is checked before the first file byte is read.
+async fn read_upload(
+    app: &AppState,
+    project: &Project,
+    request: Request,
+    uploads: Uploads,
+) -> Parsed {
+    let refused = |status: StatusCode| Parsed::Refused(status.into_response());
+    let Ok(mut multipart) = axum::extract::Multipart::from_request(request, &()).await else {
+        return refused(StatusCode::BAD_REQUEST);
+    };
+    let mut fields = FormFields::default();
+    let (mut pow_seen, mut title_seen) = (false, false);
+    let (mut text_bytes, mut parts) = (0usize, 0usize);
+    let mut checked: Option<Result<Ready, Outcome>> = None;
+    let mut files = Vec::new();
+    // After the text checks, a refused file shows the form again with the text.
+    let with_form = |fields: &FormFields, message: &'static str| {
+        Parsed::Form(Box::new(Received {
+            sent: sent_of(fields.clone()),
+            checked: None,
+            files: Vec::new(),
+            refusal: Some(message),
+        }))
+    };
+    loop {
+        let mut field = match multipart.next_field().await {
+            Ok(Some(field)) => field,
+            Ok(None) => break,
+            Err(_) => return refused(StatusCode::BAD_REQUEST),
+        };
+        parts += 1;
+        if parts > PARTS_MAX {
+            return refused(StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        let name = field.name().unwrap_or_default().to_owned();
+        if name != "screenshot" {
+            if checked.is_some() {
+                // Text after a file: the order the form guarantees is broken.
+                return refused(StatusCode::BAD_REQUEST);
+            }
+            let mut value = Vec::new();
+            loop {
+                match field.chunk().await {
+                    Ok(Some(chunk)) => {
+                        text_bytes += chunk.len();
+                        if text_bytes > TEXT_MAX {
+                            return refused(StatusCode::PAYLOAD_TOO_LARGE);
+                        }
+                        value.extend_from_slice(&chunk);
+                    }
+                    Ok(None) => break,
+                    Err(_) => return refused(StatusCode::BAD_REQUEST),
+                }
+            }
+            let Ok(value) = String::from_utf8(value) else {
+                return refused(StatusCode::BAD_REQUEST);
+            };
+            pow_seen |= name == "pow";
+            title_seen |= name == "title";
+            fields.set(&name, value);
+            continue;
+        }
+        if checked.is_none() {
+            // The first file: every text check runs now, before its first byte.
+            if !(pow_seen && title_seen) {
+                return refused(StatusCode::BAD_REQUEST);
+            }
+            if !fields.website.is_empty() {
+                return Parsed::Honeypot;
+            }
+            let sent = sent_of(fields.clone());
+            let result = precheck(app, project, &sent, true).await;
+            if result.is_err() {
+                return Parsed::Form(Box::new(Received {
+                    sent,
+                    checked: Some(result),
+                    files,
+                    refusal: None,
+                }));
+            }
+            checked = Some(result);
+        }
+        let mut file = Vec::new();
+        loop {
+            let chunk = match field.chunk().await {
+                Ok(Some(chunk)) => chunk,
+                Ok(None) => break,
+                Err(_) => return refused(StatusCode::BAD_REQUEST),
+            };
+            // Checked at the first byte: a file input left empty sends an empty part.
+            if file.is_empty() && !chunk.is_empty() {
+                if uploads == Uploads::Full {
+                    return with_form(&fields, UPLOADS_FULL);
+                }
+                if files.len() == crate::screenshots::MAX_FILES {
+                    return with_form(&fields, TOO_MANY_FILES);
+                }
+            }
+            if file.len() + chunk.len() > crate::screenshots::MAX_FILE_BYTES {
+                return with_form(&fields, FILE_TOO_LARGE);
+            }
+            file.extend_from_slice(&chunk);
+        }
+        if !file.is_empty() {
+            files.push(file);
+        }
+    }
+    if checked.is_none() && !fields.website.is_empty() {
+        return Parsed::Honeypot;
+    }
+    Parsed::Form(Box::new(Received {
+        sent: sent_of(fields),
+        checked,
+        files,
+        refusal: None,
+    }))
 }
 
 /// `303 See Other` to a path built from a validated slug.

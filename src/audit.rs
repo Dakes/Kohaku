@@ -62,6 +62,7 @@ pub enum Action {
     NoteDelete,
     UserNotify,
     ReportEraseContact,
+    ScreenshotDelete,
 }
 
 impl Action {
@@ -100,6 +101,7 @@ impl Action {
         Action::NoteDelete,
         Action::UserNotify,
         Action::ReportEraseContact,
+        Action::ScreenshotDelete,
     ];
 
     pub fn identifier(self) -> &'static str {
@@ -138,6 +140,7 @@ impl Action {
             Action::NoteDelete => "note.delete",
             Action::UserNotify => "user.notify",
             Action::ReportEraseContact => "report.erase_contact",
+            Action::ScreenshotDelete => "screenshot.delete",
         }
     }
 }
@@ -153,11 +156,19 @@ pub enum Target {
     Invite(i64),
     Report(i64),
     Note(i64),
+    Screenshot(i64),
 }
 
 impl Target {
-    pub const TYPES: &'static [&'static str] =
-        &["instance", "user", "project", "invite", "report", "note"];
+    pub const TYPES: &'static [&'static str] = &[
+        "instance",
+        "user",
+        "project",
+        "invite",
+        "report",
+        "note",
+        "screenshot",
+    ];
 
     fn columns(self) -> (&'static str, Option<i64>) {
         match self {
@@ -167,6 +178,7 @@ impl Target {
             Target::Invite(id) => ("invite", Some(id)),
             Target::Report(id) => ("report", Some(id)),
             Target::Note(id) => ("note", Some(id)),
+            Target::Screenshot(id) => ("screenshot", Some(id)),
         }
     }
 }
