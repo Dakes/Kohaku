@@ -133,6 +133,7 @@ fine-grained token that can push code and open PRs, and nothing else.
 
    It takes effect immediately. `-t` leaves the token in your shell history; to avoid
    that, leave out `-t <token>` and paste the token at the prompt.
+
 6. Run `sbx secret ls --service github`. A global `github` secret (for example an
    earlier `gh auth token`) reaches every sandbox, including new ones. If it holds a
    broader token, remove it with `sbx secret rm github`.

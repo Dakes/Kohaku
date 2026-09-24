@@ -47,9 +47,11 @@ Nothing else SHALL, notably:
   the server's own work (startup migrations, retention, outbox delivery, DB maintenance).
 
 #### Scenario: Anonymous request flood
+
 - **WHEN** an attacker sends GET and POST requests with arbitrary paths, headers and bodies to every main-host route, `/admin/…`, unknown hosts, `/healthz` and `/.well-known/kohaku/tls-ask`
 - **THEN** the number of audit entries is unchanged
 
 #### Scenario: Read-only commands and background work
+
 - **WHEN** an operator runs each read-only command above, `kohaku serve` starts and migrates an existing database, and the outbox worker sends a mail or gives up on one
 - **THEN** the number of entries in the live database is unchanged

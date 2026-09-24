@@ -14,9 +14,11 @@ revoking a grant deletes the maintainer's unsent mail about that project in the 
 transaction (notifications).
 
 #### Scenario: Maintainer probes an ungranted project
+
 - **WHEN** a maintainer granted only project A requests `/admin/p/b/…` for existing project B and nonexistent project C
 - **THEN** both get the same 404 and nothing reveals that B exists
 
 #### Scenario: Grant revoked mid-session
+
 - **WHEN** the admin removes project A from a maintainer's grants while the maintainer is signed in
 - **THEN** the maintainer's next request under `/admin/p/a/` gets 404

@@ -13,14 +13,14 @@ reads, §8 Moderation and Pages).
 
 Only these transitions SHALL exist, each done by a maintainer of the project or the admin:
 
-| From | To |
-|---|---|
-| pending | open (approve), spam (reject) |
-| open | in_progress, fixed, closed |
-| in_progress | open, fixed, closed |
-| fixed, closed | open (reopen) |
-| any status | hidden |
-| hidden | open (unhide) |
+| From          | To                            |
+| ------------- | ----------------------------- |
+| pending       | open (approve), spam (reject) |
+| open          | in_progress, fixed, closed    |
+| in_progress   | open, fixed, closed           |
+| fixed, closed | open (reopen)                 |
+| any status    | hidden                        |
+| hidden        | open (unhide)                 |
 
 Every transition SHALL be one conditional write on the report's current status, set the
 status-change time, clear the source key when leaving `pending`, and record an audit entry in
@@ -32,10 +32,12 @@ reports SHALL never be purged and SHALL NOT count toward pending caps. Any other
 SHALL be refused (409) without change.
 
 #### Scenario: Stale or forged transitions
+
 - **WHEN** two maintainers approve and reject the same pending report at once, and a forged form moves a `fixed` report to `in_progress`
 - **THEN** exactly one of the first two takes effect, the other gets 409, and the forged transition gets 409 without change
 
 #### Scenario: Spam is purged
+
 - **WHEN** a report is rejected as spam and 30 days pass
 - **THEN** the report and everything stored for it are gone, and its number is not reused
 
@@ -61,14 +63,17 @@ pending, its body and notes SHALL render with inert links. `/admin` SHALL show p
 counts of pending, open and in-progress reports.
 
 #### Scenario: Maintainer reaches into another project
+
 - **WHEN** a maintainer granted only project A posts an approval to `/admin/p/a/r/5` where 5 exists only in project B, and requests `/admin/p/b/r/5`
 - **THEN** the approval gets 404 and changes nothing, and the page gets 404
 
 #### Scenario: Bulk reject by source
+
 - **WHEN** 40 pending reports came from one network and 3 from others, and a maintainer confirms "reject all pending from this source" on one of the 40
 - **THEN** those 40 become spam with one audit entry each, the other 3 stay pending, and no page shows the network
 
 #### Scenario: Maintainer cannot hard-delete
+
 - **WHEN** a maintainer posts a permanent deletion with a valid CSRF token
 - **THEN** it gets 404 and the report remains
 
@@ -83,6 +88,7 @@ rendered HTML, time; no author). A pending, spam, hidden or nonexistent report S
 same 404.
 
 #### Scenario: Attacker probes private reports
+
 - **WHEN** an attacker requests the page and API detail of a pending, a spam, a hidden and a nonexistent report number
 - **THEN** all eight responses are 404 with identical bodies per route kind, and no list or count reveals them
 
@@ -107,9 +113,11 @@ number. A malformed cursor or unknown `status` or `kind` value SHALL get 400. Pa
 `no-cache` (http-security).
 
 #### Scenario: Paging while reports change
+
 - **WHEN** a client pages through 120 open reports while 3 new reports are approved and 2 listed ones move to fixed
 - **THEN** no report appears twice across the pages it fetched and no report that stayed open is skipped
 
 #### Scenario: Attacker sends crafted list parameters
+
 - **WHEN** an attacker requests `?cursor=%00%ff`, `?cursor=` plus 10 KiB of base64url, `?status=pending`, `?status=spam` and `?kind=secret`
 - **THEN** each gets 400 and no private report is listed

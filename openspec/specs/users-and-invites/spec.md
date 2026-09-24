@@ -1,6 +1,7 @@
 # users-and-invites Specification
 
 ## Purpose
+
 How accounts come to exist and who may work on which project: the first admin by a setup
 link from the command line, maintainers by mailed invitations with per-project grants,
 disabling accounts, resetting a lost second factor, requiring 2FA for maintainers, and
@@ -23,10 +24,12 @@ one was made, end the account's sessions and delete its device cookies. It SHALL
 session: the page links to the login and shows new recovery codes once when TOTP was enrolled.
 
 #### Scenario: Link holder races or replays
+
 - **WHEN** a setup link is posted twice in parallel, again after success, and another after 1 hour
 - **THEN** exactly one post sets the password; the others get the invalid-link page and change nothing
 
 #### Scenario: Admin must enroll during setup
+
 - **WHEN** the admin's setup form is posted with a valid password but no code or a wrong code
 - **THEN** the form is shown again with a message, the token stays unused and no password is set
 
@@ -38,6 +41,7 @@ admin already exists or the address belongs to an account. It SHALL take no pass
 arguments or the environment.
 
 #### Scenario: Bootstrapping twice
+
 - **WHEN** `kohaku admin create --email owner@example.org` runs on a new instance and again with another address
 - **THEN** the first prints one setup link and the account cannot log in until the link is used; the second exits 1 and prints no link
 
@@ -57,14 +61,17 @@ queue a security mail to the admin saying that an invitation was accepted. It SH
 session.
 
 #### Scenario: Invitation raced against revocation
+
 - **WHEN** the admin revokes an invitation while its link is being posted
 - **THEN** either the account exists and the invitation is gone, or no account exists and the link is invalid; never both an account and a live invitation
 
 #### Scenario: Granted project deleted before acceptance
+
 - **WHEN** an invitation grants projects A and B, B is deleted, and the invitation is accepted
 - **THEN** the new maintainer is granted A only
 
 #### Scenario: Attacker holds an old or revoked link
+
 - **WHEN** an attacker posts an invitation link that was revoked, replaced, already used or is 48 hours old
 - **THEN** each gets the invalid-link page and no account is created
 
@@ -78,10 +85,12 @@ projects capability reserves for the admin SHALL stay admin-only. `/admin` SHALL
 projects the user may work on. The admin SHALL change a maintainer's grants on the user's page.
 
 #### Scenario: Maintainer probes an ungranted project
+
 - **WHEN** a maintainer granted only project A requests `/admin/p/b/…` for existing project B and nonexistent project C
 - **THEN** both get the same 404 and nothing reveals that B exists
 
 #### Scenario: Grant revoked mid-session
+
 - **WHEN** the admin removes project A from a maintainer's grants while the maintainer is signed in
 - **THEN** the maintainer's next request under `/admin/p/a/` gets 404
 
@@ -94,6 +103,7 @@ cannot log in, use a link or request a reset (admin-auth: its requests look like
 address's).
 
 #### Scenario: Disabled maintainer with a live session and a reset link
+
 - **WHEN** the admin disables a maintainer who is signed in and holds an unused reset link
 - **THEN** the maintainer's next request gets `303` to the login, the link shows the invalid-link page, and logging in fails generically
 
@@ -105,6 +115,7 @@ recovery codes, end its sessions, delete its device cookies and create a setup l
 command prints to stdout and the page shows once.
 
 #### Scenario: Maintainer lost their phone
+
 - **WHEN** the admin resets 2FA for a signed-in maintainer and the maintainer completes the new setup link
 - **THEN** the old session and codes stop working at once, and after setup the maintainer logs in with the new password and, if enrolled again, the new codes
 
@@ -117,6 +128,7 @@ setup and invitation pages SHALL require enrollment. Turning it on SHALL end eve
 maintainers without TOTP in the same transaction.
 
 #### Scenario: Requirement switched on
+
 - **WHEN** the admin turns the requirement on while an unenrolled maintainer is signed in
 - **THEN** that session ends, the maintainer's next correct password gets the "two-factor login is required" page, and an enrolled maintainer stays signed in
 
@@ -131,10 +143,12 @@ and create a setup link for every account that had TOTP enrolled. It SHALL print
 such account, the account's address, a tab and its link, to stdout.
 
 #### Scenario: Secret lost, backup restored
+
 - **WHEN** an operator restores a backup made under a secret they no longer have, sets a new `KOHAKU_SECRET` and runs `kohaku admin rekey` while `kohaku serve` is stopped
 - **THEN** it prints a setup line for each previously enrolled account, `kohaku serve` then starts under the new secret, and no old TOTP code or session works
 
 #### Scenario: Rekey while the server runs
+
 - **WHEN** `kohaku admin rekey` runs while `kohaku serve` holds the instance lock
 - **THEN** it exits 1 saying another Kohaku process uses `/data` and changes nothing
 
@@ -147,5 +161,6 @@ password hash, token, nonce or recovery code other than a just-created setup lin
 recovery codes shown once to their creator.
 
 #### Scenario: Maintainer probes user administration
+
 - **WHEN** a signed-in maintainer requests `/admin/users` and posts an invitation, a grant change and a disable with valid CSRF tokens
 - **THEN** each gets 404 and nothing changes

@@ -21,6 +21,7 @@ once (503 otherwise). A report's screenshots SHALL be stored in the same transac
 report, or not at all.
 
 #### Scenario: Attacker front-loads a file
+
 - **WHEN** an attacker sends a multipart body whose first part is a 25 MiB file, and another with 4 files, and another with a 9 MiB file
 - **THEN** the first gets 400 before any file byte is buffered, the others get 422, and nothing is stored
 
@@ -38,6 +39,7 @@ images SHALL be processed at once; a submission finding both busy SHALL get 503 
 `Retry-After`.
 
 #### Scenario: Attacker's decompression bomb
+
 - **WHEN** an attacker uploads a 1 KiB PNG declaring 16 384 × 16 384 pixels, a progressive JPEG of 12 megapixels, a GIF renamed `.png`, and a PNG with an EXIF GPS block
 - **THEN** the first three get 422 without decoding, and the fourth is stored as WebP without any of its metadata
 
@@ -50,6 +52,7 @@ The check runs before files are read; concurrent uploads MAY exceed a quota by a
 submissions of 3 files.
 
 #### Scenario: Project over quota
+
 - **WHEN** a project's screenshots total more than its quota and a reporter opens the form
 - **THEN** the form has no file input and a posted file part gets 422
 
@@ -65,9 +68,11 @@ Maintainers SHALL view a pending report's screenshots only at
 transaction. The public detail page and API detail SHALL list the screenshot URLs.
 
 #### Scenario: Attacker guesses screenshot URLs
+
 - **WHEN** an attacker requests the public URL of a pending report's screenshot, a screenshot id under another report number, and another project's screenshot id on this project's host
 - **THEN** each gets the public 404
 
 #### Scenario: Screenshot opened directly
+
 - **WHEN** a browser navigates to a screenshot URL
 - **THEN** it is shown as an image with the sandbox CSP, and no script, style or navigation from it can run

@@ -62,11 +62,11 @@ lint plus crate-root attributes, `[features] dev = []`, explicit `panic = "unwin
   `[advisories]` denying vulnerabilities, `[licenses] allow` and `allow-build-scripts` =
   exactly the tree's at adoption (7 licenses incl. CDLA-Permissive-2.0, 13 scripts).
 - `clippy.toml` `disallowed-methods` with reasons: axum `Router::{route, route_service,
-  nest, nest_service, merge, fallback, fallback_service}` (only `routing::build`);
+nest, nest_service, merge, fallback, fallback_service}` (only `routing::build`);
   `std::env::{var, var_os, vars, vars_os}` (only `config.rs`); lettre
   `AsyncSmtpTransport::{builder_dangerous, unencrypted_localhost}` and
   `TlsParametersBuilder::{dangerous_accept_invalid_certs,
-  dangerous_accept_invalid_hostnames}`; `TraceLayer::new_for_http` (records URIs).
+dangerous_accept_invalid_hostnames}`; `TraceLayer::new_for_http` (records URIs).
 - `tests/source_scan.rs` fails on an exemption outside those two modules, on `Tls::None`
   or `Tls::Opportunistic` in `src/`, since clippy cannot ban enum variants, and on any SMTP
   trust anchors in `src/` other than `SmtpRoots::compiled()` (D18).
@@ -139,7 +139,7 @@ UTC unix seconds; timers are monotonic. `kohaku.db` is created 0600 before SQLit
   has no FK until `users` exists; `report_id`/`project_id` arrive with their parents via
   `ALTER TABLE … ADD COLUMN … REFERENCES … ON DELETE CASCADE` (verified; D31.4).
 - `outbox`, `audit_log` and every table whose ids appear in audit entries use `INTEGER PRIMARY
-  KEY AUTOINCREMENT`, so no id is reused (outbox outcomes are written by row id).
+KEY AUTOINCREMENT`, so no id is reused (outbox outcomes are written by row id).
 
 **D9. Lock, backup and restore.** `serve` and `restore` hold `File::try_lock()` on
 `kohaku.lock` (created 0600), an OS lock, so it also excludes `docker compose run`; other

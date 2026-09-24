@@ -1,6 +1,7 @@
 # data-storage Specification
 
 ## Purpose
+
 Kohaku's single SQLite database: connection settings, atomic limit enforcement, secure
 deletion, forward-only migrations, the instance lock, backup, restore and retention.
 Mechanics follow design §3 "DB access" and "Migration rules" and §10 "Operations".

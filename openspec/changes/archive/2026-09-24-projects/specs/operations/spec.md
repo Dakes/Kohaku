@@ -19,7 +19,7 @@ two-word commands), names and flags matched exactly, case included.
   cause it first reports on its log stream.
 - Stdout SHALL carry only data (the `backup -` backup, the `restore --list` listing, the
   `admin reset-password` link, the `--version` and `--help` text), so `admin unlock`,
-`project create`, `healthcheck`, `backup <file>`, `restore <file>` and
+  `project create`, `healthcheck`, `backup <file>`, `restore <file>` and
   `restore -` write nothing there. Every command but `serve` SHALL log (warnings and errors
   included) to stderr only; `serve`, which has no data output, SHALL log to stdout.
 

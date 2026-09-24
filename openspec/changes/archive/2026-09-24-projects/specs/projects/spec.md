@@ -32,10 +32,12 @@ be answered 422 with the form and a message naming the field, changing nothing. 
 SHALL never be reused, even after deletion.
 
 #### Scenario: Attacker-controlled text cannot hide in a project name
+
 - **WHEN** the admin's browser submits a name containing U+202E, a zero-width space, a tab or a line feed, or 81 characters, or a slug `Demo`, `-demo` or 41 characters long
 - **THEN** each gets 422 naming the field and no project is created or changed
 
 #### Scenario: Defaults of a new project
+
 - **WHEN** the admin creates project `demo` named `Demo app` with no other input
 - **THEN** it has no custom domain, screenshots, feature requests and email verification are off, and +1 is on
 
@@ -51,10 +53,12 @@ confirmation form and SHALL remove the project and everything stored for it; a w
 missing slug SHALL change nothing.
 
 #### Scenario: Maintainer probes the project settings
+
 - **WHEN** a signed-in maintainer requests `/admin/projects`, `/admin/p/demo/settings` and posts to `/admin/p/demo/delete` with a valid CSRF token
 - **THEN** the GETs get 404 with the body of a nonexistent `/admin` path, the POST gets 404, and nothing changes
 
 #### Scenario: Deletion needs the slug
+
 - **WHEN** the admin posts deletion of `demo` with the confirmation `dem`, then with `demo`
 - **THEN** the first changes nothing; the second removes the project, answers `303` to `/admin/projects` and records `project.delete`
 
@@ -69,14 +73,17 @@ then on. Changes made by another process (the CLI) SHALL reach a running server'
 within 2 seconds, without a restart.
 
 #### Scenario: Attacker claims someone else's domain
+
 - **WHEN** DNS for `evil.example` points at the server but no project has it, and later the admin moves project A from `bugs.example.net` to `bugs.example.org`
 - **THEN** tls-ask answers 404 for `evil.example`; after the move it answers 404 for `bugs.example.net` and 200 for `bugs.example.org`, and requests with `Host: bugs.example.net` get 421
 
 #### Scenario: Invalid or taken hosts
+
 - **WHEN** the admin enters `192.0.2.1`, `localhost`, the main host, `bugs.example.net.` or the host of another project
 - **THEN** each gets 422 naming the field and nothing changes
 
 #### Scenario: CLI change reaches the running server
+
 - **WHEN** `kohaku project create demo --name Demo --host bugs.example.net` runs while `kohaku serve` runs
 - **THEN** within 2 seconds `bugs.example.net` is served by demo's project router and tls-ask answers 200 for it
 
@@ -90,10 +97,12 @@ methods and the API paths SHALL stay on the main host. The location SHALL come o
 stored host, never from request headers.
 
 #### Scenario: Old links follow the domain
+
 - **WHEN** project demo has `public_host` `bugs.example.net` and a client requests `GET /p/demo/r/12?x=1` and `HEAD /p/demo` on the main host with `X-Forwarded-Host: evil.example`
 - **THEN** the responses are `308` to `https://bugs.example.net/r/12?x=1` and `https://bugs.example.net/`, each with `Cache-Control: max-age=3600`
 
 #### Scenario: API and writes are never redirected
+
 - **WHEN** a client sends `GET /p/demo/api/v1/reports` and `POST /p/demo/new` on the main host for that project
 - **THEN** neither response is a redirect
 
@@ -105,5 +114,6 @@ nothing to stdout and exit 0; an invalid value or a taken slug or host SHALL exi
 the field on stderr and create nothing.
 
 #### Scenario: Scripted setup
+
 - **WHEN** `kohaku project create demo --name "Demo app"` runs twice
 - **THEN** the first exits 0 and creates the project; the second exits 1 saying the slug is taken

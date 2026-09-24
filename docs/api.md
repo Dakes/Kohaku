@@ -17,26 +17,31 @@ reads (`Access-Control-Allow-Origin: *`); preflights never get CORS headers.
 Every error is the HTTP status plus a JSON object:
 
 ```json
-{"error": "invalid_field", "message": "The title must be 1 to 200 characters long.", "field": "title", "challenge": "…"}
+{
+  "error": "invalid_field",
+  "message": "The title must be 1 to 200 characters long.",
+  "field": "title",
+  "challenge": "…"
+}
 ```
 
 `field` names the refused field; `challenge` is a fresh challenge whenever the one you
 sent was used up, so you can retry without asking for a new one.
 
-| Status | `error` | Meaning |
-|---|---|---|
-| 400 | `invalid_json` | Not a JSON object with string fields `title` and `pow` |
-| 400 | `pow_invalid` | Proof of work malformed, for another project, expired (10 minutes), unsolved or already used |
-| 400 | `invalid_field` | `purpose` of a challenge request is not `submit`, or a list's `status`, `kind` or `cursor` is not one of its values |
-| 403 | `forbidden` | Sent from a web page on another origin |
-| 404 | `not_found` | No such project, or no public report with that number |
-| 413 | `too_large` | Body over 64 KiB |
-| 415 | `unsupported_media_type` | Not `Content-Type: application/json` |
-| 422 | `invalid_field` | A field breaks its rule; see `field` |
-| 429 | `too_many_requests` | More than 10 submissions per hour from your network |
-| 429 | `too_many_pending` | 5 reports from your network already wait for review in this project |
-| 503 | `project_not_accepting` | 500 reports wait for review in this project |
-| 503 | `busy` | The server is busy; retry in a moment |
+| Status | `error`                  | Meaning                                                                                                             |
+| ------ | ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| 400    | `invalid_json`           | Not a JSON object with string fields `title` and `pow`                                                              |
+| 400    | `pow_invalid`            | Proof of work malformed, for another project, expired (10 minutes), unsolved or already used                        |
+| 400    | `invalid_field`          | `purpose` of a challenge request is not `submit`, or a list's `status`, `kind` or `cursor` is not one of its values |
+| 403    | `forbidden`              | Sent from a web page on another origin                                                                              |
+| 404    | `not_found`              | No such project, or no public report with that number                                                               |
+| 413    | `too_large`              | Body over 64 KiB                                                                                                    |
+| 415    | `unsupported_media_type` | Not `Content-Type: application/json`                                                                                |
+| 422    | `invalid_field`          | A field breaks its rule; see `field`                                                                                |
+| 429    | `too_many_requests`      | More than 10 submissions per hour from your network                                                                 |
+| 429    | `too_many_pending`       | 5 reports from your network already wait for review in this project                                                 |
+| 503    | `project_not_accepting`  | 500 reports wait for review in this project                                                                         |
+| 503    | `busy`                   | The server is busy; retry in a moment                                                                               |
 
 ## Read reports
 
@@ -46,10 +51,22 @@ review, rejected as spam or hidden answers 404, like one that does not exist.
 `GET {base}/api/v1/reports?status=open&kind=bug&cursor=…` → `200`
 
 ```json
-{"items": [{"number": 12, "kind": "bug", "title": "Crash when saving", "status": "open",
-  "close_reason": null, "plus_one_count": 3, "created_at": "2026-09-24T10:00:00Z",
-  "status_changed_at": "2026-09-24T12:00:00Z", "url": "https://bugs.example.org/r/12"}],
- "next": "AAAAAAAAAAw"}
+{
+  "items": [
+    {
+      "number": 12,
+      "kind": "bug",
+      "title": "Crash when saving",
+      "status": "open",
+      "close_reason": null,
+      "plus_one_count": 3,
+      "created_at": "2026-09-24T10:00:00Z",
+      "status_changed_at": "2026-09-24T12:00:00Z",
+      "url": "https://bugs.example.org/r/12"
+    }
+  ],
+  "next": "AAAAAAAAAAw"
+}
 ```
 
 - `status`: `open` (default), `in_progress`, `closed` or `fixed`; anything else is 400.
@@ -82,7 +99,12 @@ restart invalidates outstanding ones (you then get `pow_invalid` and a new chall
 `POST {base}/api/v1/reports` with `Content-Type: application/json`:
 
 ```json
-{"title": "Crash when saving", "body": "Steps:\n1. …", "kind": "bug", "pow": "<challenge>.<n>"}
+{
+  "title": "Crash when saving",
+  "body": "Steps:\n1. …",
+  "kind": "bug",
+  "pow": "<challenge>.<n>"
+}
 ```
 
 - `title`: 1–200 characters after trimming, one line, no control or invisible characters.
@@ -123,9 +145,9 @@ The HTML form at `{base}/new` solves the same challenge in a web worker
 difficulty was measured once in headless Chrome 151 on the development machine with 6×
 CPU throttling (Lighthouse's low-end phone profile), over 200 challenges each:
 
-| Bits | Median | p95 | Max |
-|---|---|---|---|
-| 18 | 0.31 s | 1.18 s | 2.29 s |
+| Bits        | Median | p95    | Max    |
+| ----------- | ------ | ------ | ------ |
+| 18          | 0.31 s | 1.18 s | 2.29 s |
 | 19 (chosen) | 0.64 s | 2.23 s | 3.63 s |
 
 20 bits would double the times and miss the p95 target of 4 s. The form script runs

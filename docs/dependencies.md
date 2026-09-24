@@ -23,15 +23,15 @@ install the same versions with
 `cargo install --locked just@=1.58.0 watchexec-cli@=2.5.1 cargo-deny@=0.20.2`.
 Bump these pins together with `flake.lock`.
 
-| Tool | Version | Why |
-|---|---|---|
-| just | 1.58.0 | Task runner (`just dev`, `just smoke`) |
-| watchexec-cli | 2.5.1 | Restarts the dev server on source changes (`just dev`) |
-| cargo-deny | 0.20.2 | Advisories, licenses, bans and sources in CI |
-| cargo-zigbuild | 0.23.4 | Static musl builds for both architectures (CI and release, `cargo install --locked`) |
-| zig | 0.16.0 | Cross linker for cargo-zigbuild; CI downloads the official tarball and checks its SHA-256 |
-| OpenSpec | 1.13.1 | Spec workflow; nixpkgs, elsewhere `npm i -g @fission-ai/openspec@1.13.1`; never in CI |
-| sqlite | nixpkgs | `sqlite3` shell for inspecting databases by hand |
+| Tool           | Version | Why                                                                                       |
+| -------------- | ------- | ----------------------------------------------------------------------------------------- |
+| just           | 1.58.0  | Task runner (`just dev`, `just smoke`)                                                    |
+| watchexec-cli  | 2.5.1   | Restarts the dev server on source changes (`just dev`)                                    |
+| cargo-deny     | 0.20.2  | Advisories, licenses, bans and sources in CI                                              |
+| cargo-zigbuild | 0.23.4  | Static musl builds for both architectures (CI and release, `cargo install --locked`)      |
+| zig            | 0.16.0  | Cross linker for cargo-zigbuild; CI downloads the official tarball and checks its SHA-256 |
+| OpenSpec       | 1.13.1  | Spec workflow; nixpkgs, elsewhere `npm i -g @fission-ai/openspec@1.13.1`; never in CI     |
+| sqlite         | nixpkgs | `sqlite3` shell for inspecting databases by hand                                          |
 
 zig 0.16.0 tarballs (from `https://ziglang.org/download/0.16.0/`):
 
@@ -47,30 +47,30 @@ Licenses and build scripts are allowed in `deny.toml` exactly as the tree needed
 adoption (8 licenses, 16 build scripts); a new one fails CI until someone accepts it there.
 "Resolved" is what the whole tree turns on (`cargo tree -e features`, x86_64 musl).
 
-| Crate | Declared features | Resolved | Why |
-|---|---|---|---|
-| ammonia 4.2.0 | none | same; pulls `html5ever` 0.40, `cssparser` 0.38 (MPL-2.0), `url` | Allow-list HTML sanitizer after Markdown rendering (design §6): a hand-written one is what the design rejects. `html5ever` parses the rendered HTML as browsers do |
-| argon2 0.6.0 | `alloc`, `password-hash` | same; pulls `password-hash` 0.6.1 (+ `phc`), `blake2`, `base64ct` | argon2id password hashing as PHC strings (RustCrypto, no C); salts come from `getrandom`, so no `getrandom`/`rand_core` feature |
-| askama 0.16.1 | `derive`, `std` | + `alloc` | Compile-time HTML templates, escaping on by default |
-| axum 0.8.9 | `http1`, `tokio`, `matched-path`, `form`, `json`, `query` | same | Routing and extractors; `matched-path` gives tracing the route pattern; `form` parses the admin and report forms; `json` the report API body; `query` the challenge's `?purpose=` (pulls `serde_urlencoded` with `ryu`, and `serde_path_to_error`) |
-| base64 0.23.1 | `std` | + `alloc`, `default`, `simd-unsafe` (from lettre) | Strict padded decoding of `KOHAKU_SECRET` |
-| getrandom 0.4.3 | none | none | The OS random source: per-boot keys, tokens, temporary names |
-| hmac 0.13.0 | none | none | HMAC-SHA256 for every derived value, `verify_slice` in constant time |
-| hyper-util 0.1.20 | `tokio`, `server`, `http1`, `service` | + `default` | HTTP/1.1 connections with a header read timeout (not `axum::serve`); no `server-auto`, so no h2 |
-| idna_adapter =1.1.0 | none | `compiled_data`, `default` | Pins lettre's IDNA backend to unicode-rs: 104 crates instead of 120 with the default 1.2 (no ICU4X: `icu_*`, `zerovec`, `yoke`, `tinystr`, … 21 crates) |
-| lettre 0.11.23 | `smtp-transport`, `builder`, `tokio1-rustls`, `ring`, `webpki-roots` | + `rustls`, `tokio1` | SMTP over rustls (ring) with compiled Mozilla roots; no `pool`, no native TLS |
-| pulldown-cmark 0.13.4 | `html` | + `pulldown-cmark-escape` | CommonMark parser with an event stream Kohaku filters (raw HTML to text, images dropped, link schemes); caps reference-link expansion itself |
-| qrcodegen 1.8.0 | none (it has none) | none | The TOTP enrollment QR code (Nayuki; MIT, no dependencies, no build script); Kohaku draws it as inline SVG |
-| rusqlite 0.40.2 | `bundled` | + `modern_sqlite` | SQLite compiled in (no system library) |
-| serde 1.0.229 | `std`, `derive` | + `serde_derive` | JSON bodies |
-| serde_json 1.0.151 | `std` | same | JSON bodies |
-| sha1 0.11.0 | none | none | HMAC-SHA1 for TOTP (RFC 6238): authenticator apps only support SHA-1 |
-| sha2 0.11.0 | none | none | SHA-256 for HMAC, token hashes and asset names |
-| tokio 1.53.1 | `rt-multi-thread`, `net`, `time`, `sync`, `signal`, `macros` | + `default` (from axum/hyper-util) | Runtime, listener, timers, semaphores, SIGTERM; no `io-util` |
-| tower 0.5.3 | `util` | + `make`, `tokio` (from axum) | The dispatcher and header layer wrap the routers outside axum |
-| tower-http 0.7.1 | `limit`, `timeout`, `trace` | + `tracing` | Body caps, the request deadline (408), request tracing |
-| tracing 0.1.44 | `std` | same | Structured logs; no `attributes` proc-macro |
-| tracing-subscriber 0.3.23 | `fmt`, `std` | + `registry` | Log output; no `env-filter`, so `RUST_LOG` changes nothing |
+| Crate                     | Declared features                                                    | Resolved                                                          | Why                                                                                                                                                                                                                                                |
+| ------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ammonia 4.2.0             | none                                                                 | same; pulls `html5ever` 0.40, `cssparser` 0.38 (MPL-2.0), `url`   | Allow-list HTML sanitizer after Markdown rendering (design §6): a hand-written one is what the design rejects. `html5ever` parses the rendered HTML as browsers do                                                                                 |
+| argon2 0.6.0              | `alloc`, `password-hash`                                             | same; pulls `password-hash` 0.6.1 (+ `phc`), `blake2`, `base64ct` | argon2id password hashing as PHC strings (RustCrypto, no C); salts come from `getrandom`, so no `getrandom`/`rand_core` feature                                                                                                                    |
+| askama 0.16.1             | `derive`, `std`                                                      | + `alloc`                                                         | Compile-time HTML templates, escaping on by default                                                                                                                                                                                                |
+| axum 0.8.9                | `http1`, `tokio`, `matched-path`, `form`, `json`, `query`            | same                                                              | Routing and extractors; `matched-path` gives tracing the route pattern; `form` parses the admin and report forms; `json` the report API body; `query` the challenge's `?purpose=` (pulls `serde_urlencoded` with `ryu`, and `serde_path_to_error`) |
+| base64 0.23.1             | `std`                                                                | + `alloc`, `default`, `simd-unsafe` (from lettre)                 | Strict padded decoding of `KOHAKU_SECRET`                                                                                                                                                                                                          |
+| getrandom 0.4.3           | none                                                                 | none                                                              | The OS random source: per-boot keys, tokens, temporary names                                                                                                                                                                                       |
+| hmac 0.13.0               | none                                                                 | none                                                              | HMAC-SHA256 for every derived value, `verify_slice` in constant time                                                                                                                                                                               |
+| hyper-util 0.1.20         | `tokio`, `server`, `http1`, `service`                                | + `default`                                                       | HTTP/1.1 connections with a header read timeout (not `axum::serve`); no `server-auto`, so no h2                                                                                                                                                    |
+| idna_adapter =1.1.0       | none                                                                 | `compiled_data`, `default`                                        | Pins lettre's IDNA backend to unicode-rs: 104 crates instead of 120 with the default 1.2 (no ICU4X: `icu_*`, `zerovec`, `yoke`, `tinystr`, … 21 crates)                                                                                            |
+| lettre 0.11.23            | `smtp-transport`, `builder`, `tokio1-rustls`, `ring`, `webpki-roots` | + `rustls`, `tokio1`                                              | SMTP over rustls (ring) with compiled Mozilla roots; no `pool`, no native TLS                                                                                                                                                                      |
+| pulldown-cmark 0.13.4     | `html`                                                               | + `pulldown-cmark-escape`                                         | CommonMark parser with an event stream Kohaku filters (raw HTML to text, images dropped, link schemes); caps reference-link expansion itself                                                                                                       |
+| qrcodegen 1.8.0           | none (it has none)                                                   | none                                                              | The TOTP enrollment QR code (Nayuki; MIT, no dependencies, no build script); Kohaku draws it as inline SVG                                                                                                                                         |
+| rusqlite 0.40.2           | `bundled`                                                            | + `modern_sqlite`                                                 | SQLite compiled in (no system library)                                                                                                                                                                                                             |
+| serde 1.0.229             | `std`, `derive`                                                      | + `serde_derive`                                                  | JSON bodies                                                                                                                                                                                                                                        |
+| serde_json 1.0.151        | `std`                                                                | same                                                              | JSON bodies                                                                                                                                                                                                                                        |
+| sha1 0.11.0               | none                                                                 | none                                                              | HMAC-SHA1 for TOTP (RFC 6238): authenticator apps only support SHA-1                                                                                                                                                                               |
+| sha2 0.11.0               | none                                                                 | none                                                              | SHA-256 for HMAC, token hashes and asset names                                                                                                                                                                                                     |
+| tokio 1.53.1              | `rt-multi-thread`, `net`, `time`, `sync`, `signal`, `macros`         | + `default` (from axum/hyper-util)                                | Runtime, listener, timers, semaphores, SIGTERM; no `io-util`                                                                                                                                                                                       |
+| tower 0.5.3               | `util`                                                               | + `make`, `tokio` (from axum)                                     | The dispatcher and header layer wrap the routers outside axum                                                                                                                                                                                      |
+| tower-http 0.7.1          | `limit`, `timeout`, `trace`                                          | + `tracing`                                                       | Body caps, the request deadline (408), request tracing                                                                                                                                                                                             |
+| tracing 0.1.44            | `std`                                                                | same                                                              | Structured logs; no `attributes` proc-macro                                                                                                                                                                                                        |
+| tracing-subscriber 0.3.23 | `fmt`, `std`                                                         | + `registry`                                                      | Log output; no `env-filter`, so `RUST_LOG` changes nothing                                                                                                                                                                                         |
 
 Dev-dependency: rustls 0.23.45 (`ring`, `std`, `tls12`), the version lettre uses, for the
 local TLS peer of `tests/smtp_tls.rs`.
@@ -93,15 +93,15 @@ copyleft, compatible with Kohaku's AGPL-3.0-or-later.
 
 ## Images, actions and release tools
 
-| Pin | Version | Why |
-|---|---|---|
-| Base image | `gcr.io/distroless/static-debian13:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3` | Runtime image: no shell, nonroot uid 65532 |
-| Caddy | `caddy:2.11` (2.11.4 when pinned) | TLS in `docker-compose.yml` and the smoke test |
-| Docker Engine | 27 or newer | `enable_ipv6` networks with fixed addresses (§14) |
-| cosign | v3.1.3, via `sigstore/cosign-installer` v4.1.2 | Keyless signing, Sigstore bundle as OCI referrer |
-| `actions/checkout` | v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1` | CI and release |
-| `actions/upload-artifact` | v7.0.1 `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a` | Binaries between jobs |
-| `actions/download-artifact` | v8.0.1 `3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c` | Binaries between jobs |
-| `docker/setup-buildx-action` | v4.4.1 `f87e5991a6d7451dcb8d9637bfbc97413f497069` | Multi-arch index with provenance |
-| `sigstore/cosign-installer` | v4.1.2 `6f9f17788090df1f26f669e9d70d6ae9567deba6` | Installs cosign |
-| actionlint | `rhysd/actionlint:1.7.12` (Docker) | Workflow lint, by hand |
+| Pin                          | Version                                                                                                             | Why                                               |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Base image                   | `gcr.io/distroless/static-debian13:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3` | Runtime image: no shell, nonroot uid 65532        |
+| Caddy                        | `caddy:2.11` (2.11.4 when pinned)                                                                                   | TLS in `docker-compose.yml` and the smoke test    |
+| Docker Engine                | 27 or newer                                                                                                         | `enable_ipv6` networks with fixed addresses (§14) |
+| cosign                       | v3.1.3, via `sigstore/cosign-installer` v4.1.2                                                                      | Keyless signing, Sigstore bundle as OCI referrer  |
+| `actions/checkout`           | v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`                                                                   | CI and release                                    |
+| `actions/upload-artifact`    | v7.0.1 `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a`                                                                   | Binaries between jobs                             |
+| `actions/download-artifact`  | v8.0.1 `3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c`                                                                   | Binaries between jobs                             |
+| `docker/setup-buildx-action` | v4.4.1 `f87e5991a6d7451dcb8d9637bfbc97413f497069`                                                                   | Multi-arch index with provenance                  |
+| `sigstore/cosign-installer`  | v4.1.2 `6f9f17788090df1f26f669e9d70d6ae9567deba6`                                                                   | Installs cosign                                   |
+| actionlint                   | `rhysd/actionlint:1.7.12` (Docker)                                                                                  | Workflow lint, by hand                            |

@@ -1,6 +1,7 @@
 # http-security Specification
 
 ## Purpose
+
 HTTP protections on every request and response of every host (design §7): security headers,
 Cache-Control classes, cross-site write rejection, body caps, time limits and request tracing
 that records no request data.

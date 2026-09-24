@@ -13,7 +13,7 @@ these first, once, means no feature change can skip them.
 ## What Changes
 
 - New `kohaku` binary (single static musl build) with the CLI `serve | healthcheck |
-  backup | restore`.
+backup | restore`.
 - Configuration from environment variables only, secrets included (one `.env` for Compose);
   required settings have no defaults; startup fails on missing, malformed or example values
   and on an instance secret that does not match the database.

@@ -1,6 +1,7 @@
 # admin-auth Specification
 
 ## Purpose
+
 How admins and maintainers prove who they are: accounts, login with password and a second
 factor, sessions and CSRF protection, lockout, TOTP and recovery codes, re-authentication
 and password reset (design §8 Login, Lockout, TOTP and recovery, Sessions and CSRF, Token
@@ -20,10 +21,12 @@ characters). Passwords SHALL be 12–1024 Unicode scalar values with no composit
 Password hashes SHALL use argon2id with 19 MiB memory, 2 iterations and parallelism 1.
 
 #### Scenario: Attacker holds a database copy
+
 - **WHEN** an attacker obtains a backup of an instance whose admin set the password `correct horse battery staple` and enrolled TOTP
 - **THEN** the backup holds that password only as an argon2id PHC string with those parameters, and no TOTP seed, session, device, reset or recovery value in any form other than SHA-256
 
 #### Scenario: Second admin refused
+
 - **WHEN** any code path inserts or updates an account so that two accounts have the role `admin`
 - **THEN** the database refuses the change
 
@@ -54,14 +57,17 @@ setup link. That answer SHALL NOT count as a failure or reset any counter.
 A signed-in user requesting `GET /admin/login` SHALL get `303` to `/admin`.
 
 #### Scenario: Attacker probes accounts
+
 - **WHEN** an attacker posts logins for an unknown address, a disabled account, an account without a password, a locked account, and a real account with a wrong password
 - **THEN** all five responses have the same status and body, none sets a cookie, and each ran argon2id once
 
 #### Scenario: Attacker has the password but not the code
+
 - **WHEN** an attacker posts the admin's correct password with no code, a wrong code, a code of the previous-but-one step or a used recovery code
 - **THEN** each gets the generic failure, counts as a failure for the account, and no session is created
 
 #### Scenario: No redirect target from the request
+
 - **WHEN** a login succeeds with `?next=https://evil.example` in the URL and a `next` form field
 - **THEN** the response is `303` with `Location: /admin`
 
@@ -73,6 +79,7 @@ hashing). A request that gets no permit within 2 s SHALL be answered 503 and SHA
 count as a failure.
 
 #### Scenario: Login flood cannot starve the owner
+
 - **WHEN** an attacker keeps 50 login requests without a device cookie in flight, and the owner then logs in from a browser with a valid device cookie
 - **THEN** at most one attacker request hashes at a time, the others wait at most 2 s and get 503, and the owner's login hashes without waiting for them
 
@@ -104,18 +111,22 @@ account's device cookies when its password changes, is reset, or its two-factor
 authentication is re-enrolled or disabled.
 
 #### Scenario: Stranger cannot lock the owner out
+
 - **WHEN** an attacker without a device cookie sends 10 wrong passwords for the admin, then the admin logs in from a browser with a device cookie with the right password and code
 - **THEN** the 10th failure locks the account and queues one lockout mail, the attacker's 11th attempt with the right password fails generically, and the admin's login succeeds
 
 #### Scenario: Lock ends and restarts cleanly
+
 - **WHEN** a locked account's 15 minutes pass and an attacker without a device cookie fails 9 more times
 - **THEN** the account is not locked; a 10th failure locks it again, and no second lockout mail is queued within 24 hours of the first
 
 #### Scenario: Stolen device cookie is bounded
+
 - **WHEN** an attacker holding the admin's device cookie sends 25 wrong passwords within one hour
 - **THEN** the 21st to 25th fail generically even with the right password, and an hour after the first failure a correct login succeeds
 
 #### Scenario: Concurrent failures cannot overshoot
+
 - **WHEN** an attacker sends 30 wrong passwords in parallel without a device cookie
 - **THEN** the account is locked after exactly 10 counted failures and exactly one lockout mail is queued
 
@@ -139,14 +150,17 @@ SHALL get 404.
 cookie, then answer `303` to `/admin/login`.
 
 #### Scenario: Attacker fixes or replays a session
+
 - **WHEN** an attacker plants a known `__Host-kohaku_session` value in the victim's browser before the victim logs in, and later replays a session token taken from a backup
 - **THEN** the login issues a different token, the planted value is not a session, and the backup holds only a SHA-256, not a usable token
 
 #### Scenario: Idle and absolute expiry
+
 - **WHEN** a session is unused for 12 hours and 5 minutes, and another is used every hour for 7 days
 - **THEN** both are rejected with `303` to `/admin/login` from then on
 
 #### Scenario: Attacker enumerates admin paths
+
 - **WHEN** an attacker without a session requests `GET /admin`, `/admin/account`, `/admin/does-not-exist` and `POST /admin/account/password`
 - **THEN** the GETs get identical `303` responses to `/admin/login`, and the POST gets 403
 
@@ -159,6 +173,7 @@ Fetch-Metadata and Origin check (http-security). Pages SHALL embed the token onl
 of the main host.
 
 #### Scenario: Attacker forges a same-site form post
+
 - **WHEN** a request with the victim's session cookie posts to `/admin/account/password` without `csrf`, with another session's token, or with a token differing in one character
 - **THEN** each gets 403 and nothing changes
 
@@ -188,18 +203,22 @@ unchanged Content Security Policy: no `data:` URL, no script and no separate ima
 Disabling SHALL be refused for accounts required to use two-factor authentication.
 
 #### Scenario: Replayed code
+
 - **WHEN** an attacker who watched the admin type a code submits it in a second login during the same 30 seconds
 - **THEN** the second login fails generically even with the right password
 
 #### Scenario: Codes race in parallel
+
 - **WHEN** two logins with the right password and the same valid code, or the same recovery code, arrive at once
 - **THEN** exactly one succeeds
 
 #### Scenario: Scanning the enrollment QR code
+
 - **WHEN** a user starts enrollment and the page's QR code is decoded
 - **THEN** it yields exactly the key URI with the shown seed, a code FreeOTP+ computes from it confirms enrollment, the page loads under the release CSP without a violation, and the seed appears on no other page
 
 #### Scenario: Seed is not in the data directory
+
 - **WHEN** an attacker holding the database, its WAL and a backup, but not `KOHAKU_SECRET`, tries to compute an enrolled account's codes
 - **THEN** no stored value is the seed or its base32 text, and different nonces or account ids give different seeds
 
@@ -214,6 +233,7 @@ delete its device cookies and queue a security mail to the account saying its pa
 changed.
 
 #### Scenario: Stolen session cannot take over the account
+
 - **WHEN** an attacker with a victim's session cookie tries to change the password, disable TOTP or regenerate recovery codes without the current password, or with it but without a code on an enrolled account
 - **THEN** each fails without change, counts as a failure for the account, and the victim's password, TOTP and recovery codes are unchanged
 
@@ -241,18 +261,22 @@ Password reset by mail SHALL exist only for maintainers:
   lockout state.
 
 #### Scenario: Attacker probes accounts through reset
+
 - **WHEN** an attacker requests resets for an unknown address, the admin's address, a disabled maintainer and an active maintainer
 - **THEN** the four responses are identical, exactly one queued row carries a token, and the other three are placeholder rows the worker deletes unsent
 
 #### Scenario: Attacker with the victim's mailbox
+
 - **WHEN** an attacker who can read a maintainer's mail uses a reset link, then tries to log in with the new password on an account with TOTP enrolled
 - **THEN** the password changes, no session is created, and the login fails generically without a code
 
 #### Scenario: Reset link replayed or raced
+
 - **WHEN** a reset link is posted twice in parallel, posted again after use, posted after 1 hour, or a second link is requested and the first is posted
 - **THEN** exactly the first parallel post changes the password, and every other post gets the invalid-link page without change
 
 #### Scenario: GET never consumes
+
 - **WHEN** a mail scanner fetches a reset link with `GET` and `HEAD` ten times
 - **THEN** the token stays valid and the password is unchanged
 
@@ -266,6 +290,7 @@ message on stderr when no account has that address, and SHALL record their audit
 actor `cli`.
 
 #### Scenario: Admin recovers from a lock or a forgotten password
+
 - **WHEN** the operator runs `kohaku admin unlock --email admin@example.org` on a locked account, then `kohaku admin reset-password --email admin@example.org`
 - **THEN** the next correct login without a device cookie succeeds, and stdout holds exactly one line, the reset link, which works like a mailed one
 
@@ -278,5 +303,6 @@ have security priority; the reset mail SHALL be token-bearing with an expiry equ
 token's.
 
 #### Scenario: Mail leaks nothing
+
 - **WHEN** a lockout, a password change and a reset request happen for an account after an attacker put `<script>` and a CR LF sequence in the login form's email and password fields
 - **THEN** no queued mail contains those values, a password, a code or an IP address

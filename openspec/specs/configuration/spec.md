@@ -1,6 +1,7 @@
 # configuration Specification
 
 ## Purpose
+
 How an operator configures Kohaku (environment variables only, secrets included), how settings,
 the instance secret and keys are validated and held, and when Kohaku refuses to start (design
 baseline §3 Config, §5 Key inventory).
@@ -15,6 +16,7 @@ file of its own (TOML or other), no setting or secret from a command-line argume
 and no HTTP route on any host that displays, returns or changes a setting.
 
 #### Scenario: A configuration file is ignored
+
 - **WHEN** a `kohaku.toml` naming another base URL and another secret exists in the working directory and `/data`
 - **THEN** `kohaku serve` uses `KOHAKU_BASE_URL` and `KOHAKU_SECRET`
 
@@ -39,10 +41,12 @@ required variable set to the empty string SHALL count as missing:
   an `http` base URL in a release build.
 
 #### Scenario: Public mail budget values
+
 - **WHEN** `KOHAKU_PUBLIC_MAIL_PER_HOUR` is unset, `120`, or any of `0`, `-1`, `060`, `60/h`, `4294967296` or the empty string
 - **THEN** the budget is 60 or 120 per hour respectively; each other value makes `kohaku serve` exit non-zero naming the variable
 
 #### Scenario: Development build takes no SMTP server
+
 - **WHEN** a `dev` build's `kohaku serve` starts with `KOHAKU_SMTP_FROM` and no other SMTP setting, and again with `KOHAKU_SMTP_HOST` also set to the empty string
 - **THEN** the first starts; the second exits non-zero naming `KOHAKU_SMTP_HOST`
 
@@ -66,14 +70,17 @@ non-zero.
   be validated by the `kohaku serve` rules.
 
 #### Scenario: Every problem is reported in one run
+
 - **WHEN** `kohaku serve` starts on an empty data directory with `KOHAKU_TRUSTED_PROXIES` unset, `KOHAKU_SMTP_FROM` empty and `KOHAKU_SMTP_PORT` set to ` 587`
 - **THEN** it exits non-zero naming all three (the first two as missing, no default assumed), the data directory stays empty and nothing listens on port 8080
 
 #### Scenario: Unchanged example configuration
+
 - **WHEN** `kohaku serve` starts with both secrets set and otherwise an unchanged copy of the shipped `.env.example` and `docker-compose.yml`, or with only `KOHAKU_SMTP_FROM` still at its placeholder
 - **THEN** it exits non-zero naming as unchanged example values all four settings, or only `KOHAKU_SMTP_FROM`
 
 #### Scenario: Commands need only their own settings
+
 - **WHEN** no setting from this spec is present and `kohaku healthcheck`, `kohaku restore <file>` and `kohaku backup -` run, the backup once more with a valid matching `KOHAKU_SECRET`
 - **THEN** only the first backup fails for a missing setting, naming `KOHAKU_SECRET` and writing nothing; the second writes the backup
 - **AND** `kohaku admin reset-password --email a@b.test` with only `KOHAKU_SECRET` set fails naming `KOHAKU_BASE_URL` and prints no link
@@ -92,10 +99,12 @@ this change is the keycheck (`kohaku/keycheck`); a later change deriving another
 its own label.
 
 #### Scenario: Secret encoding
+
 - **WHEN** `KOHAKU_SECRET` holds the output of `head -c 32 /dev/urandom | base64` without its final LF, or instead with that LF or a leading space, base64 of 31 bytes, of 32 bytes URL-safe or without `=` padding, or of 64 bytes wrapped over two lines
 - **THEN** the first is accepted as 32 secret bytes; each other makes `kohaku serve` exit non-zero naming `KOHAKU_SECRET`, the format and the 32-byte minimum, without the value
 
 #### Scenario: MAC inputs cannot collide
+
 - **WHEN** MACs under one key are computed for label `kohaku/x` with fields `ab`,`c` and `a`,`bc`, and for `kohaku/a` with `bc` and `kohaku/ab` with `c`
 - **THEN** the MACs of each pair differ
 
@@ -113,14 +122,17 @@ first replaces the database (the next command opening it compares), the second r
 keycheck (users-and-invites).
 
 #### Scenario: Wrong secret refused
+
 - **WHEN** `kohaku serve` starts on an empty data directory with secret A, restarts with A, then starts with secret B
 - **THEN** both A starts serve requests; the B start exits non-zero with the mismatch error, schema version and rows unchanged, no file added to `/data/backups`, nothing listening on port 8080
 
 #### Scenario: Backup refused with the wrong secret
+
 - **WHEN** `kohaku backup <file>` runs on a database created with secret A while `KOHAKU_SECRET` holds secret B
 - **THEN** it exits non-zero with the mismatch error and `<file>` is not created
 
 #### Scenario: Restore skips the keycheck
+
 - **WHEN** `kohaku restore <file>` restores a backup made under secret A while `KOHAKU_SECRET` holds B or is unset
 - **THEN** it completes; the next `kohaku serve` exits with the mismatch error under B and starts under A
 
@@ -134,6 +146,7 @@ non-zero instead of starting if generation fails; these two rules apply from the
 that creates one in `serve`.
 
 #### Scenario: Attacker obtains the data directory and logs
+
 - **WHEN** two per-boot keys are generated, and an attacker obtains the database, its WAL, a `kohaku backup` output, every other data-directory file and the log output while `kohaku serve` runs
 - **THEN** the keys differ and are 32 bytes each, and nothing obtained contains them, any per-boot key of that process, or the instance secret's bytes or base64 text
 
@@ -147,6 +160,7 @@ IPv6 literal. The port SHALL be decimal 1–65535 without leading zeros and not 
 build SHALL also accept `http://localhost` with an optional port other than 80.
 
 #### Scenario: Base URL values
+
 - **WHEN** it is `https://bugs.kohaku.test`, `https://bugs.kohaku.test:8443` or (`dev` build) `http://localhost:8080`; or `https://bugs.kohaku.test/`, `https://bugs.kohaku.test/kohaku`, `https://bugs.kohaku.test?x=1`, `https://bugs.kohaku.test#x`, `https://user@bugs.kohaku.test`, `HTTPS://bugs.kohaku.test`, `https://Bugs.Kohaku.test`, `https://bugs.kohaku.test.`, `https://bugs.kohaku.test:443`, `https://bugs.kohaku.test:0443`, `https://bugs.kohaku.test:0`, `https://192.0.2.10`, `https://[2001:db8::1]`, `http://bugs.kohaku.test`, `http://127.0.0.1:8080` or (release build) `http://localhost:8080`
 - **THEN** the first three are accepted; each other makes `kohaku serve` exit non-zero naming `KOHAKU_BASE_URL`, and for a path, query, fragment or user information the form `https://host[:port]`
 
@@ -162,10 +176,12 @@ address in it. IPv4-mapped IPv6 addresses and blocks (inside `::ffff:0:0/96`) an
 as a last resort.
 
 #### Scenario: Accepted and rejected lists
+
 - **WHEN** it is `10.231.7.2,fd4b:7a1c:2e90:1::2` (shipped Compose), `none`, `10.231.7.0/29` or `fd4b:7a1c:2e90:1::/64`; or any of `10.231.7.2, fd00::2`, `10.231.7.2,,10.231.7.3`, `010.231.7.2`, `fe80::1%eth0`, `::ffff:10.231.7.2`, `caddy`, `none,10.231.7.2`, `NONE`, `10.231.7.2/24`, `0.0.0.0/0`, `::/0`
 - **THEN** the first four are accepted (the first trusting exactly its two addresses); each other makes `kohaku serve` exit non-zero naming `KOHAKU_TRUSTED_PROXIES`
 
 #### Scenario: Attacker sends a forwarded-for header with no trusted proxy
+
 - **WHEN** `KOHAKU_TRUSTED_PROXIES` is `none` and an attacker connecting from `203.0.113.5` sends `X-Forwarded-For: 198.51.100.7`
 - **THEN** Kohaku treats `203.0.113.5` as the client address
 
@@ -187,13 +203,16 @@ are mail-outbox's).
   display name or angle brackets.
 
 #### Scenario: Malformed SMTP values rejected
+
 - **WHEN** `KOHAKU_SMTP_TLS` is `none`, `off`, `STARTTLS` or empty, `KOHAKU_SMTP_PORT` is `0`, `65536` or `smtp`, `KOHAKU_SMTP_HOST` is `smtp://smtp.kohaku.test` or `smtp.kohaku.test:587`, or `KOHAKU_SMTP_FROM` is `Kohaku <kohaku@bugs.kohaku.test>` or `a@b@bugs.kohaku.test`
 - **THEN** `kohaku serve` exits non-zero naming each offending variable, for `KOHAKU_SMTP_TLS` with the accepted values `implicit` and `starttls`
 
 #### Scenario: Unreachable SMTP server does not block startup
+
 - **WHEN** `kohaku serve` starts with `smtp.kohaku.test`, `587`, `starttls`, `kohaku`, the password `correct horse battery staple` and `kohaku@bugs.kohaku.test` while nothing listens there
 - **THEN** it accepts them, starts and serves requests
 
 #### Scenario: Attacker strips STARTTLS
+
 - **WHEN** `KOHAKU_SMTP_TLS` is `starttls` and an on-path attacker removes the STARTTLS offer from the server's greeting
 - **THEN** Kohaku sends neither the SMTP credentials nor any mail data over that connection

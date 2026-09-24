@@ -34,7 +34,6 @@ Two kinds of setting:
   default; a set but invalid value still fails startup. Document the default in the README
   and `.env.example` (commented out).
 
-
 ## Asking
 
 **Ask before deciding anything consequential and under-specified — including
@@ -43,6 +42,7 @@ land in the schema, in every audit line and in the UI are the clearest case: the
 are cheap to decide and expensive to change.
 
 ## working time
+
 You are an AI system. In regards to development time and effort don't think in human time.
 You can write a feature in minutes not in days. I prefer you use more tokens and finish tasks.
 So don't leave work hanging. Don't leave work for later, or follow ups, if it can be done right away.
@@ -74,6 +74,7 @@ until you've checked the whole path.
 ## Change checklists
 
 **New route**
+
 - Admin routes go through `RequireAdmin` or `ProjectAccess<Cap>`. Anything acting on a
   report, note or screenshot is nested under `/admin/p/{slug}/r/{number}/…` and binds
   the project_id from the guard; never look up a child by global id alone.
@@ -89,6 +90,7 @@ until you've checked the whole path.
   otherwise).
 
 **New public input**
+
 - Size limit, rate limit class, validation, and an abuse test. Cheap checks run
   before the body is read.
 - Rendered only through askama escaping or the Markdown sanitizer, never `|safe` on
@@ -96,6 +98,7 @@ until you've checked the whole path.
 - Public reads go only through the public SQLite views and `Public*` structs.
 
 **Database change**
+
 - One migration per change: while the change is unmerged, edit its migration instead
   of adding another. Never edit a migration that has shipped in a release.
 - Migration, query code and tests in the same change.
@@ -104,10 +107,12 @@ until you've checked the whole path.
   `RETURNING`. Never decide security from a reader snapshot.
 
 **New admin action or CLI command**
+
 - Call `audit()` with ids only (actor `cli` for the CLI). Never emails, titles, bodies
   or IPs.
 
 **New config setting**
+
 - Decide first whether it needs to be a setting at all ("Keep .env lean"). Required
   settings have no default: startup fails with a clear message if missing. Optional ones
   have a documented default and reject invalid values.
@@ -116,12 +121,14 @@ until you've checked the whole path.
   (`docker compose pull` never updates those).
 
 **New key or MAC**
+
 - Add it to the design's key inventory. Prefer a per-boot key or a random value stored
   hashed; derive from the instance secret (`KOHAKU_SECRET`) only when it must
   survive restarts, and make `admin rekey` reset what depends on it. Purpose label
   first, length-prefixed fields, `verify_slice`.
 
 **New email**
+
 - Plain text only, sent through the outbox, never inline in a request.
 - Token-bearing mail is deleted from the outbox when sent or given up. Maintainer mail
   carries no user-supplied content.
@@ -129,6 +136,7 @@ until you've checked the whole path.
   marked as quoted.
 
 **New dependency**
+
 - Justify it in `docs/dependencies.md`; `cargo deny check` must pass. Keep default
   features off unless needed. A new build script must be added to
   `allow-build-scripts` deliberately.
@@ -142,7 +150,7 @@ text. A test asserts this. When debugging needs more, log opaque IDs.
 
 ## Comments
 
-Inline comments: 2 lines max, 1 line preferred, more only in exceptional cases. Explain the *why* the
+Inline comments: 2 lines max, 1 line preferred, more only in exceptional cases. Explain the _why_ the
 code can't show (a gotcha, a constraint, a rejected alternative). Don't restate what
 the code already says.
 

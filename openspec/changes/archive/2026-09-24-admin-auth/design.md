@@ -50,18 +50,18 @@ in `docs/dependencies.md`; licenses and build scripts checked against `deny.toml
 origin check. Access is a new route-table declaration, `Public` or `Session`, which the
 matrix enumerates.
 
-| Route | Access | Rate class |
-|---|---|---|
-| `GET /admin/login`, `POST /admin/login` | Public | read / login |
-| `POST /admin/logout` | Session | none |
-| `GET /admin` | Session | read |
-| `GET /admin/account` | Session | read |
-| `POST /admin/account/password` | Session, re-auth | login |
-| `POST /admin/account/totp` (start, re-auth), `…/totp/confirm` | Session | login |
-| `POST /admin/account/totp/disable`, `…/recovery-codes` | Session, re-auth | login |
-| `POST /admin/account/sessions/end-others` | Session | none |
-| `GET /admin/reset`, `POST /admin/reset` | Public | read / reset |
-| `GET /admin/reset/{token}`, `POST /admin/reset/{token}` | Public | read / login |
+| Route                                                         | Access           | Rate class   |
+| ------------------------------------------------------------- | ---------------- | ------------ |
+| `GET /admin/login`, `POST /admin/login`                       | Public           | read / login |
+| `POST /admin/logout`                                          | Session          | none         |
+| `GET /admin`                                                  | Session          | read         |
+| `GET /admin/account`                                          | Session          | read         |
+| `POST /admin/account/password`                                | Session, re-auth | login        |
+| `POST /admin/account/totp` (start, re-auth), `…/totp/confirm` | Session          | login        |
+| `POST /admin/account/totp/disable`, `…/recovery-codes`        | Session, re-auth | login        |
+| `POST /admin/account/sessions/end-others`                     | Session          | none         |
+| `GET /admin/reset`, `POST /admin/reset`                       | Public           | read / reset |
+| `GET /admin/reset/{token}`, `POST /admin/reset/{token}`       | Public           | read / login |
 
 A `Session` route without a valid session answers per the admin-auth spec before its
 handler; the main router's `/admin/…` fallback does the same, so unknown paths match known

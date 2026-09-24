@@ -12,10 +12,12 @@ requests. Per the http-security rejection order, a GET or HEAD rejected by admin
 isolation SHALL NOT draw a token, and one answered 415 by the multipart rule SHALL.
 
 #### Scenario: Attacker scans unknown paths
+
 - **WHEN** an attacker sends 150 `HEAD /`, then 150 GETs for distinct nonexistent paths, then one `GET /` to the main host in one burst, then requests an existing `/static/` asset
 - **THEN** the HEADs get 200, the GETs 404, the last `GET /` 429 and the asset 200
 
 #### Scenario: Attacker sends a multipart GET
+
 - **WHEN** an attacker sends `GET /` with `Content-Type: multipart/form-data; boundary=x` to the main host, once with read tokens left and once with an empty read bucket
 - **THEN** the first gets 415 and takes one read token, the second 429
 
@@ -36,10 +38,12 @@ with budgets fixed in the binary:
 A request SHALL draw only from its own class; `read` never covers these POSTs.
 
 #### Scenario: Attacker guesses passwords from one network
+
 - **WHEN** an attacker at `203.0.113.5` sends 11 login POSTs within one minute for 11 different accounts
 - **THEN** 10 are processed and the 11th gets 429 without its body being read or a password hashed
 
 #### Scenario: Attacker spreads over an IPv6 /48
+
 - **WHEN** an attacker sends 10 login POSTs from each of 9 different /64s inside `2001:db8:5::/48` within 15 minutes
 - **THEN** 80 are processed and the rest get 429
 
@@ -55,5 +59,6 @@ Then the public mail budget applies. An empty bucket SHALL get the same 429 "try
 as the public mail budget and queue nothing.
 
 #### Scenario: Attacker mail-bombs one mailbox from many networks
+
 - **WHEN** an attacker requests resets for `victim@example.org`, `Victim+a@Example.org`, ` victim+b@example.org` and `VICTIM@example.org` from four different /48s within one hour
 - **THEN** the first three are accepted and the fourth gets 429, and no log line or database row contains the address or its HMAC

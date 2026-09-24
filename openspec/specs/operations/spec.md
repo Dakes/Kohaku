@@ -1,6 +1,7 @@
 # operations Specification
 
 ## Purpose
+
 How operators run and observe Kohaku: the `kohaku` command line, the health endpoint and
 healthcheck, graceful shutdown and what logs may contain (design baseline §3 "CLI", §10).
 
@@ -24,7 +25,7 @@ optional `--host <host>` after the name, `--version`, `--help` and `<command> --
 - Stdout SHALL carry only data (the `backup -` backup, the `restore --list` listing, the
   links printed by `admin reset-password`, `admin create`, `admin reset-2fa` and
   `admin rekey`, the `--version` and `--help` text), so `admin unlock`,
-`project create`, `healthcheck`, `backup <file>`, `restore <file>` and
+  `project create`, `healthcheck`, `backup <file>`, `restore <file>` and
   `restore -` write nothing there. Every command but `serve` SHALL log (warnings and errors
   included) to stderr only; `serve`, which has no data output, SHALL log to stdout.
 

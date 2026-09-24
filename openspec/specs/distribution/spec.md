@@ -1,6 +1,7 @@
 # distribution Specification
 
 ## Purpose
+
 How Kohaku reaches operators: a `dev` feature that never ships, pinned toolchains, secret-free CI,
 the signed owner-approved release, the image and the hardened Compose deployment (design §11, §13, §14).
 
@@ -224,8 +225,7 @@ driver, or `json-file` with `max-size: 10m` and `max-file: 3`.
 
 ### Requirement: Hardened Caddy reverse proxy
 
-TLS SHALL terminate in a `caddy` service, the only service publishing host ports, exactly 80 and
-443. Neither `docker-compose.yml` nor the `Caddyfile` SHALL set or remove security headers (no `header`
+TLS SHALL terminate in a `caddy` service, the only service publishing host ports, exactly 80 and 443. Neither `docker-compose.yml` nor the `Caddyfile` SHALL set or remove security headers (no `header`
 directive) or impose request limits or validation; those ship in the image.
 
 - caddy SHALL use an explicit `caddy:2.N` tag or digest (the smoke test runs the same reference),

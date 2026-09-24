@@ -23,14 +23,17 @@ deleted at each replacement. A repeated vote SHALL get the same answer with the 
 unchanged. Any other report, status or project SHALL get the public 404.
 
 #### Scenario: Attacker inflates a count
+
 - **WHEN** an attacker sends 50 valid "+1" posts for report 7 from one /56 within a day, and 50 more from 50 addresses inside one IPv6 /56
 - **THEN** the count rises by exactly 1
 
 #### Scenario: Backup reveals no voters
+
 - **WHEN** an attacker with a backup and a candidate address wants to know whether it voted for report 7
 - **THEN** no stored value lets them check, because the key never left memory
 
 #### Scenario: Closed reports take no votes
+
 - **WHEN** someone posts "+1" for a fixed report, a pending one and a report of a project with +1 off
 - **THEN** each gets the public 404 and no count changes
 
@@ -44,5 +47,6 @@ a keyset cursor of both; because counts change while paging, a report may then a
 pages or be skipped, which only this sort permits.
 
 #### Scenario: Most wanted
+
 - **WHEN** open reports 3, 5 and 9 have counts 12, 40 and 12 and a client requests the Open tab with `sort=wanted`
 - **THEN** the order is 5, 9, 3

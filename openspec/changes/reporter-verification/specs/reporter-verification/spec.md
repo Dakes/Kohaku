@@ -32,14 +32,17 @@ Pages never call the JSON API; the API has `POST /api/v1/otp/send` and `/api/v1/
 with the same rules, and `email_token` in `POST /api/v1/reports`.
 
 #### Scenario: Attacker guesses a code
+
 - **WHEN** an attacker holding a verification id tries 6 codes, and another tries the right code with a different address
 - **THEN** the 6th try is refused even if right, and the address mismatch fails, consuming an attempt
 
 #### Scenario: Attacker mail-bombs an address
+
 - **WHEN** an attacker requests codes for `victim@example.org` and `Victim+x@example.org` from 5 networks within an hour
 - **THEN** at most 3 codes are queued for that mailbox and the others get 429
 
 #### Scenario: Token reused or moved
+
 - **WHEN** a verified-email token is used for two submissions, for another project, or after 30 minutes
 - **THEN** only the first submission to its own project within 30 minutes succeeds
 
@@ -52,6 +55,7 @@ unsubscribes, when the admin erases it, and with the report. No page or API resp
 show the address; maintainers see only whether a report has a contact.
 
 #### Scenario: Contact purged after the report is done
+
 - **WHEN** a report with a contact is fixed and 30 days pass
 - **THEN** the address is gone from the database, and a later status change queues no mail
 
@@ -66,6 +70,7 @@ quoted the same way, and the report's public URL. The mail SHALL carry
 `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, and the body SHALL repeat the link.
 
 #### Scenario: Reporter follows their report
+
 - **WHEN** a verified reporter's report is approved, set in progress and fixed
 - **THEN** three mails are queued in the transitions' transactions, each with the report link and both unsubscribe headers
 
@@ -79,6 +84,7 @@ and accept a form-urlencoded or multipart body of at most 64 KiB, which it does 
 SHALL take a `read` rate-limit token.
 
 #### Scenario: Mail scanner and one-click
+
 - **WHEN** a mail scanner fetches the link with GET, then the mail provider posts `List-Unsubscribe=One-Click` with neither `Origin` nor `Sec-Fetch-Site`
 - **THEN** the GET changes nothing and the POST deletes the contact
 
@@ -89,5 +95,6 @@ and the report's unsent mail are deleted and `report.erase_contact` is audited, 
 WAL checkpoint. The README SHALL state that earlier backups still hold erased data.
 
 #### Scenario: Erasure request
+
 - **WHEN** the admin erases the contact of a report with a queued status mail
 - **THEN** the address and the mail are gone from the database and its WAL after the checkpoint

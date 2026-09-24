@@ -20,9 +20,11 @@ A filled honeypot SHALL get exactly the success response and create nothing. Eve
 that fails before step 6 SHALL create nothing and consume no report number.
 
 #### Scenario: Honeypot hit looks like success
+
 - **WHEN** a bot fills the hidden field and posts the form with a valid proof of work
 - **THEN** it gets `303` to `received`, no report is created and no number is consumed
 
 #### Scenario: Rejected early without reading the body
+
 - **WHEN** an attacker whose network already has 5 pending reports in project demo posts a 64 KiB body slowly
 - **THEN** it is answered before the body is read

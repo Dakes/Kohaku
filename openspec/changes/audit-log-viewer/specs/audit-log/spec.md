@@ -12,9 +12,11 @@ the current slug of a project it names, or "deleted" when that record no longer 
 Viewing SHALL change nothing and record no entry. A malformed cursor or filter SHALL get 400.
 
 #### Scenario: Entries survive deleted records
+
 - **WHEN** the admin views entries naming a project that was since deleted and a maintainer who was since disabled
 - **THEN** both entries are listed with their ids, the project shown as "deleted" and the maintainer with their current address
 
 #### Scenario: Maintainer or attacker probes the log
+
 - **WHEN** a maintainer requests `/admin/audit`, and the admin's browser requests `?cursor=%ff&action=<script>`
 - **THEN** the maintainer gets 404, the admin gets 400, and neither request adds an entry

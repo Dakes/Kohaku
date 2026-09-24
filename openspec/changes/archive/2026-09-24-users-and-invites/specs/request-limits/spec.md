@@ -18,9 +18,11 @@ with budgets fixed in the binary:
 A request SHALL draw only from its own class; `read` never covers these POSTs.
 
 #### Scenario: Attacker guesses passwords from one network
+
 - **WHEN** an attacker at `203.0.113.5` sends 11 login POSTs within one minute for 11 different accounts
 - **THEN** 10 are processed and the 11th gets 429 without its body being read or a password hashed
 
 #### Scenario: Attacker spreads over an IPv6 /48
+
 - **WHEN** an attacker sends 10 login POSTs from each of 9 different /64s inside `2001:db8:5::/48` within 15 minutes
 - **THEN** 80 are processed and the rest get 429

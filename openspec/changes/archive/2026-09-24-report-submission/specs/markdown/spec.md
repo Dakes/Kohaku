@@ -18,6 +18,7 @@ list items or tables deeper than 16 levels, or rendering to more than 262 144 by
 SHALL be rejected (422) when submitted.
 
 #### Scenario: Attacker nests or amplifies
+
 - **WHEN** an attacker submits 17 nested block quotes, and a 20 KiB body that would render past 256 KiB (a 100-column table of one-cell rows, padded with empty cells; the parser itself caps reference-link expansion)
 - **THEN** both get 422 and nothing is stored
 
@@ -31,5 +32,6 @@ body is shown, never cached, so a sanitizer fix applies to old reports. Where a 
 report is shown to a maintainer, links SHALL be inert text showing their URL.
 
 #### Scenario: Attacker's XSS corpus
+
 - **WHEN** bodies contain `<script>`, `<img src=x onerror=…>`, `[a](javascript:alert(1))`, `[a](JaVaScRiPt:…)`, `[a](//evil.example)`, `[a](data:text/html,…)`, `![x](https://evil.example/p.png)`, `[a](tel:1)`, `<a href="https://x" style="…">`, an autolink `<javascript:alert(1)>` and entity-encoded variants
 - **THEN** the rendered HTML contains no script, event attribute, `style`, image, or link with a scheme other than http, https or mailto, and every remaining link has the fixed `rel`

@@ -29,13 +29,16 @@ setup link. That answer SHALL NOT count as a failure or reset any counter.
 A signed-in user requesting `GET /admin/login` SHALL get `303` to `/admin`.
 
 #### Scenario: Attacker probes accounts
+
 - **WHEN** an attacker posts logins for an unknown address, a disabled account, an account without a password, a locked account, and a real account with a wrong password
 - **THEN** all five responses have the same status and body, none sets a cookie, and each ran argon2id once
 
 #### Scenario: Attacker has the password but not the code
+
 - **WHEN** an attacker posts the admin's correct password with no code, a wrong code, a code of the previous-but-one step or a used recovery code
 - **THEN** each gets the generic failure, counts as a failure for the account, and no session is created
 
 #### Scenario: No redirect target from the request
+
 - **WHEN** a login succeeds with `?next=https://evil.example` in the URL and a `next` form field
 - **THEN** the response is `303` with `Location: /admin`

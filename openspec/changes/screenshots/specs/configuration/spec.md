@@ -26,13 +26,16 @@ required variable set to the empty string SHALL count as missing:
   an `http` base URL in a release build.
 
 #### Scenario: Public mail budget values
+
 - **WHEN** `KOHAKU_PUBLIC_MAIL_PER_HOUR` is unset, `120`, or any of `0`, `-1`, `060`, `60/h`, `4294967296` or the empty string
 - **THEN** the budget is 60 or 120 per hour respectively; each other value makes `kohaku serve` exit non-zero naming the variable
 
 #### Scenario: Screenshot quota values
+
 - **WHEN** both quotas are unset, or set to `512` and `2048`, or one is `0`, `-5`, `0256` or `1048577`
 - **THEN** the quotas are 256/1024 or 512/2048 MiB; each other value makes `kohaku serve` exit non-zero naming the variable
 
 #### Scenario: Development build takes no SMTP server
+
 - **WHEN** a `dev` build's `kohaku serve` starts with `KOHAKU_SMTP_FROM` and no other SMTP setting, and again with `KOHAKU_SMTP_HOST` also set to the empty string
 - **THEN** the first starts; the second exits non-zero naming `KOHAKU_SMTP_HOST`

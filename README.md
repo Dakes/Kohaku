@@ -1,6 +1,6 @@
 # Kohaku
 
-**Bugs, preserved in amber.** (*kohaku*, 琥珀, is Japanese for amber.)
+**Bugs, preserved in amber.** (_kohaku_, 琥珀, is Japanese for amber.)
 
 Kohaku is a tiny, self-hosted bug report inbox for small developers: apps, SaaS,
 game mods. Each project gets a public report form, a public list of known bugs with
@@ -343,18 +343,18 @@ counts as missing. Commands other than `serve` read only what they need: `backup
 `admin unlock` only `KOHAKU_SECRET`; `project create` and the other `admin` commands
 (`reset-password`, `create`, `reset-2fa`, `rekey`) also `KOHAKU_BASE_URL`.
 
-| Setting | | Format |
-|---|---|---|
-| `KOHAKU_BASE_URL` | required | `https://host` or `https://host:port`: lowercase DNS name (punycode for international names), no IP address, no path or trailing `/`, port not 443. Compose builds it from `KOHAKU_DOMAIN`. |
-| `KOHAKU_TRUSTED_PROXIES` | required | `none`, or a comma-separated list without spaces of your reverse proxy's **exact addresses** (e.g. `10.231.7.2,fd4b:7a1c:2e90:1::2`, set by Compose). CIDR blocks such as `10.231.7.0/29` only as a last resort: every address in the block may claim any client address. |
-| `KOHAKU_SECRET` | required, secret | Standard base64 with `=` padding of at least 32 random bytes: `head -c 32 /dev/urandom \| base64`. |
-| `KOHAKU_SMTP_HOST` | required | Your provider's SMTP server name (no IP address, port or scheme). Its certificate is verified. |
-| `KOHAKU_SMTP_PORT` | required | 1-65535, usually 587 (`starttls`) or 465 (`implicit`). |
-| `KOHAKU_SMTP_TLS` | required | `starttls` or `implicit`. Mail is never sent without verified TLS. |
-| `KOHAKU_SMTP_USERNAME` | required | No control characters. |
-| `KOHAKU_SMTP_PASSWORD` | required, secret | No control characters. |
-| `KOHAKU_SMTP_FROM` | required | Sender address, bare `name@domain` (no display name). |
-| `KOHAKU_PUBLIC_MAIL_PER_HOUR` | optional, default `60` | Mails per hour that unauthenticated visitors may cause, instance-wide. 1-4294967295, no leading zeros. Raise it if your SMTP provider allows more. |
+| Setting                       |                        | Format                                                                                                                                                                                                                                                                    |
+| ----------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `KOHAKU_BASE_URL`             | required               | `https://host` or `https://host:port`: lowercase DNS name (punycode for international names), no IP address, no path or trailing `/`, port not 443. Compose builds it from `KOHAKU_DOMAIN`.                                                                               |
+| `KOHAKU_TRUSTED_PROXIES`      | required               | `none`, or a comma-separated list without spaces of your reverse proxy's **exact addresses** (e.g. `10.231.7.2,fd4b:7a1c:2e90:1::2`, set by Compose). CIDR blocks such as `10.231.7.0/29` only as a last resort: every address in the block may claim any client address. |
+| `KOHAKU_SECRET`               | required, secret       | Standard base64 with `=` padding of at least 32 random bytes: `head -c 32 /dev/urandom \| base64`.                                                                                                                                                                        |
+| `KOHAKU_SMTP_HOST`            | required               | Your provider's SMTP server name (no IP address, port or scheme). Its certificate is verified.                                                                                                                                                                            |
+| `KOHAKU_SMTP_PORT`            | required               | 1-65535, usually 587 (`starttls`) or 465 (`implicit`).                                                                                                                                                                                                                    |
+| `KOHAKU_SMTP_TLS`             | required               | `starttls` or `implicit`. Mail is never sent without verified TLS.                                                                                                                                                                                                        |
+| `KOHAKU_SMTP_USERNAME`        | required               | No control characters.                                                                                                                                                                                                                                                    |
+| `KOHAKU_SMTP_PASSWORD`        | required, secret       | No control characters.                                                                                                                                                                                                                                                    |
+| `KOHAKU_SMTP_FROM`            | required               | Sender address, bare `name@domain` (no display name).                                                                                                                                                                                                                     |
+| `KOHAKU_PUBLIC_MAIL_PER_HOUR` | optional, default `60` | Mails per hour that unauthenticated visitors may cause, instance-wide. 1-4294967295, no leading zeros. Raise it if your SMTP provider allows more.                                                                                                                        |
 
 Development builds (`just dev`) print mail instead of sending it: there, only
 `KOHAKU_SMTP_FROM` is read and the other SMTP settings must be unset.

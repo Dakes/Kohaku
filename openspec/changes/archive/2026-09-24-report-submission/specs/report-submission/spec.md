@@ -20,6 +20,7 @@ no email address, IP address or network prefix; the source key is the only value
 from the submitter's network.
 
 #### Scenario: Numbers survive deletion
+
 - **WHEN** reports 1 to 3 of project demo exist, report 3 is deleted, and a new report is submitted
 - **THEN** the new report is number 4
 
@@ -47,10 +48,12 @@ credentials or answer a preflight with CORS headers. A project that does not exi
 answer 404 on every route, the same as any unknown path.
 
 #### Scenario: Attacker's page posts cross-site
+
 - **WHEN** an attacker's page submits the HTML form cross-site, and a script on another origin posts JSON with `Origin: https://evil.example`
 - **THEN** both get 403 and no report is created, while a native client posting JSON with neither header is processed
 
 #### Scenario: Preflight gets no CORS
+
 - **WHEN** a browser sends `OPTIONS /api/v1/reports` with `Access-Control-Request-Method: POST` from another origin
 - **THEN** the response carries no `Access-Control-Allow-*` header
 
@@ -71,10 +74,12 @@ A filled honeypot SHALL get exactly the success response and create nothing. Eve
 that fails before step 6 SHALL create nothing and consume no report number.
 
 #### Scenario: Honeypot hit looks like success
+
 - **WHEN** a bot fills the hidden field and posts the form with a valid proof of work
 - **THEN** it gets `303` to `received`, no report is created and no number is consumed
 
 #### Scenario: Rejected early without reading the body
+
 - **WHEN** an attacker whose network already has 5 pending reports in project demo posts a 64 KiB body slowly
 - **THEN** it is answered before the body is read
 
@@ -96,10 +101,12 @@ with the constant. The form's script SHALL solve the challenge in a web worker s
 Content Security Policy.
 
 #### Scenario: Attacker replays, forges or reuses challenges
+
 - **WHEN** an attacker submits one solution twice, a challenge for another project, one with its difficulty lowered, one with a flipped MAC bit, one 11 minutes old, and one issued before a server restart
 - **THEN** only the first submission of the first solution is accepted; each other gets 400 with a fresh challenge and creates nothing
 
 #### Scenario: Used-set flood
+
 - **WHEN** the consumed-nonce set holds 200 000 unexpired entries and another valid solution arrives
 - **THEN** it gets 503 and no report is created
 
@@ -115,6 +122,7 @@ Content Security Policy.
 A violation SHALL get 422 naming the field and create nothing.
 
 #### Scenario: Attacker hides or overflows text
+
 - **WHEN** an attacker submits a title with U+202E or a line feed, a 201-character title, a 20 481-byte body, or kind `feature` to a project without feature requests
 - **THEN** each gets 422 naming the field and no report is created
 
@@ -126,13 +134,14 @@ The source key SHALL be HMAC-SHA256 of the prefix under a key derived from the i
 with label `kohaku/source`, stored only on pending reports and cleared when a report leaves
 `pending`. At the per-source cap the response SHALL say too many reports from this network
 are waiting for review (429); at the project cap the form SHALL say the project is not
-accepting reports right now and posts SHALL get 503, until moderation brings the count below
-500. Both caps SHALL hold under concurrent submissions.
+accepting reports right now and posts SHALL get 503, until moderation brings the count below 500. Both caps SHALL hold under concurrent submissions.
 
 #### Scenario: Parallel flood from one network
+
 - **WHEN** an attacker with 3 pending reports in project demo sends 10 valid submissions in parallel from one /48
 - **THEN** exactly 2 are created and the others get 429, or 503 where all public-write permits (request-limits) were taken
 
 #### Scenario: Leaked backup reveals no networks
+
 - **WHEN** an attacker holding a backup and a candidate IP address tries to test whether it submitted a pending report
 - **THEN** without `KOHAKU_SECRET` no stored value lets them check it

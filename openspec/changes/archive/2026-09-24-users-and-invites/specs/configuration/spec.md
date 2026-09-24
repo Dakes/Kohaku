@@ -22,14 +22,17 @@ non-zero.
   be validated by the `kohaku serve` rules.
 
 #### Scenario: Every problem is reported in one run
+
 - **WHEN** `kohaku serve` starts on an empty data directory with `KOHAKU_TRUSTED_PROXIES` unset, `KOHAKU_SMTP_FROM` empty and `KOHAKU_SMTP_PORT` set to ` 587`
 - **THEN** it exits non-zero naming all three (the first two as missing, no default assumed), the data directory stays empty and nothing listens on port 8080
 
 #### Scenario: Unchanged example configuration
+
 - **WHEN** `kohaku serve` starts with both secrets set and otherwise an unchanged copy of the shipped `.env.example` and `docker-compose.yml`, or with only `KOHAKU_SMTP_FROM` still at its placeholder
 - **THEN** it exits non-zero naming as unchanged example values all four settings, or only `KOHAKU_SMTP_FROM`
 
 #### Scenario: Commands need only their own settings
+
 - **WHEN** no setting from this spec is present and `kohaku healthcheck`, `kohaku restore <file>` and `kohaku backup -` run, the backup once more with a valid matching `KOHAKU_SECRET`
 - **THEN** only the first backup fails for a missing setting, naming `KOHAKU_SECRET` and writing nothing; the second writes the backup
 - **AND** `kohaku admin reset-password --email a@b.test` with only `KOHAKU_SECRET` set fails naming `KOHAKU_BASE_URL` and prints no link
@@ -48,13 +51,16 @@ first replaces the database (the next command opening it compares), the second r
 keycheck (users-and-invites).
 
 #### Scenario: Wrong secret refused
+
 - **WHEN** `kohaku serve` starts on an empty data directory with secret A, restarts with A, then starts with secret B
 - **THEN** both A starts serve requests; the B start exits non-zero with the mismatch error, schema version and rows unchanged, no file added to `/data/backups`, nothing listening on port 8080
 
 #### Scenario: Backup refused with the wrong secret
+
 - **WHEN** `kohaku backup <file>` runs on a database created with secret A while `KOHAKU_SECRET` holds secret B
 - **THEN** it exits non-zero with the mismatch error and `<file>` is not created
 
 #### Scenario: Restore skips the keycheck
+
 - **WHEN** `kohaku restore <file>` restores a backup made under secret A while `KOHAKU_SECRET` holds B or is unset
 - **THEN** it completes; the next `kohaku serve` exits with the mismatch error under B and starts under A

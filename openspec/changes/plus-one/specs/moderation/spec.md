@@ -24,9 +24,11 @@ number, or by `sort=wanted` as the plus-one capability defines. A malformed curs
 `no-cache` (http-security).
 
 #### Scenario: Paging while reports change
+
 - **WHEN** a client pages through 120 open reports while 3 new reports are approved and 2 listed ones move to fixed
 - **THEN** no report appears twice across the pages it fetched and no report that stayed open is skipped
 
 #### Scenario: Attacker sends crafted list parameters
+
 - **WHEN** an attacker requests `?cursor=%00%ff`, `?cursor=` plus 10 KiB of base64url, `?status=pending`, `?status=spam` and `?kind=secret`
 - **THEN** each gets 400 and no private report is listed

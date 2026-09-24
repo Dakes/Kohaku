@@ -24,10 +24,12 @@ the main host; no title, body, reporter data or other user-supplied text. It SHA
 priority and expire 24 hours after queuing.
 
 #### Scenario: Spam wave becomes one mail
+
 - **WHEN** 500 reports arrive in project demo within 5 minutes
 - **THEN** each recipient has at most one mail for demo sent in any 10 minutes, and the next one states the current number of pending reports
 
 #### Scenario: Attacker text never reaches a mailbox
+
 - **WHEN** an attacker submits a report titled `Your password expired, log in at https://evil.example`
 - **THEN** no queued mail contains any part of the title or body
 
@@ -39,5 +41,6 @@ revoking a grant, SHALL delete that user's unsent mail for that project in the s
 transaction. Each switch SHALL be audited as `user.notify` (target type `user`).
 
 #### Scenario: Opt-out while a mail waits
+
 - **WHEN** a maintainer with an unsent "reports waiting" mail for demo switches demo off
 - **THEN** the mail is deleted unsent and no further one is queued for demo until switched on again

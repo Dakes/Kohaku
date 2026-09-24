@@ -13,5 +13,6 @@ the notes (body, rendered HTML, time; no author). A pending, spam, hidden or non
 same 404.
 
 #### Scenario: Attacker probes private reports
+
 - **WHEN** an attacker requests the page and API detail of a pending, a spam, a hidden and a nonexistent report number
 - **THEN** all eight responses are 404 with identical bodies per route kind, and no list or count reveals them
