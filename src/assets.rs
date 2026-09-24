@@ -19,11 +19,23 @@ pub struct Asset {
 }
 
 /// Every asset a release build serves.
-pub const ASSETS: &[Asset] = &[Asset {
-    name: "kohaku.css",
-    content_type: "text/css",
-    bytes: include_bytes!("../static/kohaku.css"),
-}];
+pub const ASSETS: &[Asset] = &[
+    Asset {
+        name: "kohaku.css",
+        content_type: "text/css",
+        bytes: include_bytes!("../static/kohaku.css"),
+    },
+    Asset {
+        name: "submit.js",
+        content_type: "text/javascript",
+        bytes: include_bytes!("../static/submit.js"),
+    },
+    Asset {
+        name: "pow-worker.js",
+        content_type: "text/javascript",
+        bytes: include_bytes!("../static/pow-worker.js"),
+    },
+];
 
 struct Hashed {
     /// `kohaku.<16 hex digits>.css`.

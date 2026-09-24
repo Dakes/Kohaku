@@ -1,0 +1,24 @@
+# Fuzz targets, run by hand on nightly (design §12): `cargo +nightly fuzz run markdown --
+# -timeout=2 -max_len=20480`. Not part of the build, CI or cargo-deny's graph.
+[package]
+name = "kohaku-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4.10"
+kohaku = { path = ".." }
+
+[[bin]]
+name = "markdown"
+path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+# Its own workspace, so the main one never builds it.
+[workspace]

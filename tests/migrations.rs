@@ -330,6 +330,15 @@ const SHIPPED_SAMPLES: Samples = &[
         "invite_grants",
         Some("INSERT INTO invite_grants (token_id, project_id) VALUES (1, 1)"),
     ),
+    (
+        "reports",
+        Some(
+            "INSERT INTO reports (project_id, number, kind, title, body, status, source_key,
+                 status_changed_at, created_at, updated_at)
+             VALUES (1, 12, 'feature', 'A title', 'Some *body*', 'pending', zeroblob(32),
+                 1, 1, 1)",
+        ),
+    ),
 ];
 
 /// Migrates a new database to each version k, inserts a sample row into every table,

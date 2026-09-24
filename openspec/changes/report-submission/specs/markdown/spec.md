@@ -18,7 +18,7 @@ list items or tables deeper than 16 levels, or rendering to more than 262 144 by
 SHALL be rejected (422) when submitted.
 
 #### Scenario: Attacker nests or amplifies
-- **WHEN** an attacker submits 17 nested block quotes, and a 20 KiB body of reference-style links that would render past 256 KiB
+- **WHEN** an attacker submits 17 nested block quotes, and a 20 KiB body that would render past 256 KiB (a 100-column table of one-cell rows, padded with empty cells; the parser itself caps reference-link expansion)
 - **THEN** both get 422 and nothing is stored
 
 ### Requirement: Rendering is sanitized

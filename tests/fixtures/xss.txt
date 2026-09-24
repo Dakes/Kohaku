@@ -1,0 +1,58 @@
+<script>alert(1)</script>
+<SCRIPT SRC=https://evil.example/x.js></SCRIPT>
+<img src=x onerror=alert(1)>
+<svg onload=alert(1)>
+<iframe src="javascript:alert(1)"></iframe>
+<a href="https://x" style="color:red">x</a>
+<a href="https://x" onclick="alert(1)">x</a>
+<div style="background:url(javascript:alert(1))">x</div>
+[a](javascript:alert(1))
+[a](JaVaScRiPt:alert(1))
+[a](  javascript:alert(1))
+[a](java&#115;cript:alert(1))
+[a](&#106;avascript:alert(1))
+[a](&#x6A;avascript:alert(1))
+[a](javascript&colon;alert(1))
+[a](java%73cript:alert(1))
+[a](<javascript:alert(1)>)
+[a](vbscript:msgbox(1))
+[a](//evil.example)
+[a](/relative)
+[a](data:text/html,<script>alert(1)</script>)
+[a](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)
+[a](tel:1)
+[a](file:///etc/passwd)
+![x](https://evil.example/p.png)
+![x](javascript:alert(1))
+[![x](https://evil.example/p.png)](https://ok.example)
+<javascript:alert(1)>
+<JAVASCRIPT:alert(1)>
+<data:text/html,x>
+[x]
+
+[x]: javascript:alert(1)
+[x][y]
+
+[y]: data:text/html,x "title"
+<https://ok.example/" onmouseover="alert(1)>
+[a](https://ok.example/"onmouseover="alert(1))
+[a](https://ok.example "title\" onmouseover=\"alert(1)")
+&lt;script&gt;alert(1)&lt;/script&gt;
+&#60;script&#62;alert(1)&#60;/script&#62;
+<!-- <script>alert(1)</script> -->
+<style>body{display:none}</style>
+<form action="https://evil.example"><input name=x></form>
+<meta http-equiv="refresh" content="0;url=https://evil.example">
+<base href="https://evil.example/">
+<object data="https://evil.example/x.swf"></object>
+```html
+<script>alert(1)</script>
+```
+`<img src=x onerror=alert(1)>`
+| <img src=x onerror=alert(1)> | b |
+|---|---|
+| [a](javascript:alert(1)) | <script>x</script> |
+[x](https://ok.exampjv<)
+<https://ok.examplxJAVASCRIPT:alert(1)>
+[x](hTtps://ok.example)
+[x](https://ok.1)

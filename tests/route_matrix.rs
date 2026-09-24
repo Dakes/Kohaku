@@ -10,8 +10,8 @@ use kohaku::http::headers::{CSP, fixed_headers};
 use kohaku::limits::rate::RateClass;
 use kohaku::routing::hosts::{HostMap, ProjectId};
 use kohaku::routing::table::{
-    Access, BodyClass, CacheClass, Cap, Csp, ErrorFormat, Headerless, HostKind, Multipart, Route,
-    RoutePath, table,
+    Access, BodyClass, CacheClass, Cap, Cors, Csp, ErrorFormat, Headerless, HostKind, Multipart,
+    Route, RoutePath, table,
 };
 use support::*;
 
@@ -46,6 +46,14 @@ fn hosts(kind: HostKind) -> Vec<&'static str> {
         HostKind::Project => vec![PROJECT_HOST],
         HostKind::Both => vec![MAIN_HOST, PROJECT_HOST],
     }
+}
+
+/// `request` sent to `host` instead of the main host, with that host's origin.
+fn on_host(mut request: axum::http::Request<Body>, host: &str) -> axum::http::Request<Body> {
+    let headers = request.headers_mut();
+    headers.insert("host", host.parse().unwrap());
+    headers.insert("origin", origin(host).parse().unwrap());
+    request
 }
 
 fn origin(host: &str) -> String {
@@ -86,13 +94,24 @@ fn check_headers(response: &axum::http::Response<Body>, route: &Route, method: &
         "{what}"
     );
     assert!(header_values(response, "set-cookie").is_empty(), "{what}");
-    assert!(
-        !response
-            .headers()
-            .keys()
-            .any(|k| k.as_str().starts_with("access-control-allow-")),
-        "{what}"
-    );
+    let cors: Vec<String> = response
+        .headers()
+        .keys()
+        .filter(|k| k.as_str().starts_with("access-control-"))
+        .map(|k| k.as_str().to_owned())
+        .collect();
+    let read = method == "GET" || method == "HEAD";
+    match route.cors {
+        Cors::PublicRead if read => {
+            assert_eq!(cors, ["access-control-allow-origin"], "{what}");
+            assert_eq!(
+                header_values(response, "access-control-allow-origin"),
+                ["*"],
+                "{what}"
+            );
+        }
+        Cors::PublicRead | Cors::None => assert!(cors.is_empty(), "{what}: {cors:?}"),
+    }
 }
 
 fn error_content_type(format: ErrorFormat) -> &'static str {
@@ -144,13 +163,39 @@ async fn route_table_matches_its_declarations() {
         }
         match route.headerless {
             Headerless::NotExempt => {}
-            Headerless::Exempt => panic!("{label}: no route of this change is exempt"),
+            // Only the JSON API writes, for native clients.
+            Headerless::Exempt => {
+                let RoutePath::Pattern(pattern) = route.path else {
+                    panic!("{label}: a fallback is never exempt");
+                };
+                assert!(pattern.ends_with("/api/v1/reports"), "{label}");
+                assert_eq!(route.errors, ErrorFormat::Json, "{label}");
+            }
+        }
+        match route.cors {
+            Cors::None => {}
+            Cors::PublicRead => {
+                let RoutePath::Pattern(pattern) = route.path else {
+                    panic!("{label}: a fallback never allows CORS");
+                };
+                assert!(pattern.contains("/api/v1/"), "{label}");
+                assert_eq!(route.access, Access::Public, "{label}");
+            }
         }
         for class in route.rate {
             match class {
                 RateClass::Read => {}
                 RateClass::Login | RateClass::Reset => {
                     assert_eq!(route.host, HostKind::Main, "{label}")
+                }
+                RateClass::Submit => {
+                    let RoutePath::Pattern(pattern) = route.path else {
+                        panic!("{label}: a fallback submits nothing");
+                    };
+                    assert!(
+                        pattern.ends_with("/new") || pattern.ends_with("/api/v1/reports"),
+                        "{label}"
+                    );
                 }
             }
         }
@@ -247,9 +292,18 @@ async fn state_changing_requests_need_the_origin() {
                 let response = harness.send(builder.body(Body::empty()).unwrap()).await;
                 let what = format!("{label} POST {host} {headers:?}");
                 check_headers(&response, &route, "POST", &what);
+                let headerless = headers.is_empty() && route.headerless == Headerless::Exempt;
                 match route.host {
                     HostKind::Internal => {
                         assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED, "{what}")
+                    }
+                    // A native client's request passes the check; the empty body fails.
+                    HostKind::Main | HostKind::Project | HostKind::Both if headerless => {
+                        assert_eq!(
+                            response.status(),
+                            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+                            "{what}"
+                        )
                     }
                     HostKind::Main | HostKind::Project | HostKind::Both => {
                         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{what}")
@@ -386,14 +440,14 @@ async fn caps_multipart_rate_and_unknown_hosts() {
             // Empty each POST class bucket of one peer; the next POST gets 429 unread.
             for class in route.rate.iter().filter(|c| **c != RateClass::Read) {
                 let budget = match class {
-                    RateClass::Login => 10,
+                    RateClass::Login | RateClass::Submit => 10,
                     RateClass::Reset => 5,
                     RateClass::Read => unreachable!(),
                 };
                 let browser = Browser::new();
                 for _ in 0..budget {
                     let response = harness
-                        .send(form_request(&route.example, &browser, &[]))
+                        .send(on_host(form_request(&route.example, &browser, &[]), host))
                         .await;
                     assert_ne!(response.status(), StatusCode::TOO_MANY_REQUESTS, "{label}");
                 }
@@ -402,7 +456,10 @@ async fn caps_multipart_rate_and_unknown_hosts() {
                     .password_checks
                     .load(std::sync::atomic::Ordering::SeqCst);
                 let response = harness
-                    .send(form_request(&route.example, &browser, &[("password", "x")]))
+                    .send(on_host(
+                        form_request(&route.example, &browser, &[("password", "x")]),
+                        host,
+                    ))
                     .await;
                 assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS, "{label}");
                 check_headers(&response, &route, "POST", &label);

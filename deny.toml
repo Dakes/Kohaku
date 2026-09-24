@@ -24,6 +24,9 @@ allow = [
     "CDLA-Permissive-2.0",
     "ISC",
     "MIT",
+    # cssparser and dtoa-short, through ammonia (report-submission); file-level copyleft,
+    # compatible with Kohaku's AGPL.
+    "MPL-2.0",
     "Unicode-3.0",
 ]
 confidence-threshold = 0.93
@@ -53,7 +56,9 @@ allow-build-scripts = [
     { crate = "httparse" },
     { crate = "libc" },
     { crate = "libsqlite3-sys" },
+    { crate = "parking_lot_core" },
     { crate = "proc-macro2" },
+    { crate = "pulldown-cmark" },
     { crate = "quote" },
     { crate = "ring" },
     { crate = "rustls" },
@@ -61,6 +66,7 @@ allow-build-scripts = [
     { crate = "serde_core" },
     { crate = "serde_json" },
     { crate = "unicode-joining-type" },
+    { crate = "web_atoms" },
     { crate = "zmij" },
 ]
 

@@ -176,6 +176,33 @@ redirect=$(curl_main --output /dev/null --write-out '%{http_code} %{redirect_url
     "https://$domain/p/demo/r/1?x=1")
 [ "$redirect" = "308 https://$project_host/r/1?x=1" ] || fail "/p/demo: $redirect"
 
+# A report through Caddy on the project host: challenge, proof of work (python3), JSON
+# submission from a native client, then the stored pending report.
+challenge=$(curl_project --fail "https://$project_host/api/v1/challenge?purpose=submit" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["challenge"])') \
+    || fail "no challenge on the project host"
+pow=$(python3 - "$challenge" <<'PY'
+import hashlib, itertools, sys
+challenge = sys.argv[1]
+for n in itertools.count():
+    if int.from_bytes(hashlib.sha256(f"{challenge}{n}".encode()).digest(), "big") >> 237 == 0:
+        print(f"{challenge}.{n}")
+        break
+PY
+)
+submitted=$(curl_project --output /dev/null --write-out '%{http_code}' \
+    --header 'Content-Type: application/json' \
+    --data "{\"title\": \"Smoke report\", \"body\": \"From *smoke*\", \"pow\": \"$pow\"}" \
+    "https://$project_host/api/v1/reports")
+[ "$submitted" = 202 ] || fail "report submission: $submitted"
+replayed=$(curl_project --output /dev/null --write-out '%{http_code}' \
+    --header 'Content-Type: application/json' \
+    --data "{\"title\": \"Replay\", \"pow\": \"$pow\"}" \
+    "https://$project_host/api/v1/reports")
+[ "$replayed" = 400 ] || fail "a replayed proof of work: $replayed"
+form=$(curl_project --output /dev/null --write-out '%{http_code}' "https://$project_host/new")
+[ "$form" = 200 ] || fail "report form: $form"
+
 # Forged X-Forwarded-For through Caddy: every request still counts against the client's
 # own read budget (300 per minute), so a burst of 400 ends in 429s.
 : > "$work/burst.conf"

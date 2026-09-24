@@ -165,6 +165,11 @@ pub fn rekey(
     )?;
     tx.execute("DELETE FROM recovery_codes", [])?;
     tx.execute("DELETE FROM sessions", [])?;
+    // Source keys derive from the old secret; pending reports count from none again.
+    tx.execute(
+        "UPDATE reports SET source_key = NULL WHERE source_key IS NOT NULL",
+        [],
+    )?;
     let stored = tx.execute(
         "UPDATE meta SET keycheck = ?1 WHERE id = 1",
         [secret.keycheck().as_slice()],

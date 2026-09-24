@@ -129,3 +129,20 @@ ul.codes code {
   font-size: 1.1rem;
   letter-spacing: 0.05em;
 }
+
+/* The honeypot: out of sight and out of the tab order; bots fill it, people don't. */
+.hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+textarea {
+  width: 100%;
+}
+
+.pre-line {
+  white-space: pre-line;
+}

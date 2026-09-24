@@ -160,7 +160,7 @@ async fn attacker_enumerates_admin_paths() {
         .await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     let not_found = body_text(harness.get(MAIN_HOST, "/does-not-exist").await).await;
-    for path in ["/p/demo", "/p/demo/api/v1/reports"] {
+    for path in ["/p/demo", "/p/demo/api/v1/unknown"] {
         let response = harness.get(MAIN_HOST, path).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
         assert_eq!(body_text(response).await, not_found);

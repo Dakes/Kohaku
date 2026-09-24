@@ -114,9 +114,10 @@ migration and exit non-zero with an error. After a complete copy, Kohaku SHALL d
 
 ### Requirement: Instance lock
 
-`kohaku serve` (before opening the database, until it exits) and `kohaku restore` (before
-writing to `/data`, until it finishes) SHALL hold an exclusive lock on `/data/kohaku.lock`,
-creating the file if missing. When the lock is held, they SHALL exit non-zero with an error
+`kohaku serve` (before opening the database, until it exits), `kohaku restore` (before
+writing to `/data`, until it finishes) and `kohaku admin rekey` (before opening the database,
+until it finishes) SHALL hold an exclusive lock on `/data/kohaku.lock`,
+creating the file if missing. When the lock is held, each SHALL exit non-zero with an error
 saying another Kohaku process is using `/data`, without opening the database or creating,
 changing or deleting any file. The operating system SHALL release the lock whenever the
 holder ends. `kohaku backup` and `kohaku restore --list` SHALL NOT need the lock.
@@ -196,7 +197,7 @@ every 60 minutes. Each run SHALL delete:
   token stops being accepted in the same transaction;
 - audit log entries more than 365 days old;
 - sessions past their idle or absolute expiry (admin-auth);
-- reset tokens used or expired;
+- reset, setup and invitation tokens used or expired;
 - device cookies (admin-auth) created more than 365 days ago;
 - regular `*.tmp` files directly in `/data` or `/data/backups` modified over 24 hours ago.
 

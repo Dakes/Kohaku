@@ -346,12 +346,12 @@ Violations get 422 (counted in characters unless stated).
 
 | Key | Lifetime | Used for |
 |---|---|---|
-| PoW MAC key | random per boot, memory only | PoW challenges |
+| PoW MAC key | random per boot, memory only | PoW challenges, label `kohaku/pow` |
 | Verified-email key | random per boot, memory only | verified-email token |
 | OTP key | random per boot, memory only | `email_codes` HMACs |
 | Mail-address limiter key | random per boot, memory only | per-address mail limits (reset; OTP may reuse), label `kohaku/mail-address` |
 | +1 epoch key | random, memory only, rotated every 24 h | voter_hash |
-| Instance secret (`KOHAKU_SECRET`) | persistent, external (environment) | derives `kohaku/totp` seeds, `kohaku/source` subkey, `kohaku/keycheck` |
+| Instance secret (`KOHAKU_SECRET`) | persistent, external (environment) | derives `kohaku/totp` seeds, `kohaku/source` keys, `kohaku/keycheck` |
 | — (no key) | — | CSRF (random per session), unsubscribe (random token, stored hashed), device cookies, session and token-table tokens, recovery codes (SHA-256) |
 
 - `KOHAKU_SECRET` is required: base64 text decoding to ≥ 32 random bytes, set in

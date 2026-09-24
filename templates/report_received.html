@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Report received{% endblock %}
+{% block content %}
+<h1>Thank you</h1>
+<p>Your report to <strong>{{ name }}</strong> was received. It will be public once the
+maintainers have reviewed it.</p>
+<p><a href="{{ base }}/new">Send another report</a></p>
+{% endblock %}

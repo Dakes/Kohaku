@@ -296,6 +296,21 @@ after moving a project to another domain, old links can take up to an hour to fo
 **Deleting a project** deletes its reports and everything else stored for it. To
 confirm, you type its slug. Only restoring a backup brings a deleted project back.
 
+## Reporting
+
+Anyone can report a bug without an account at `https://<main domain>/p/<slug>/new`, or
+`https://<custom domain>/new` for a project with its own domain. Where the project takes
+feature requests, the form asks whether it is a bug or a feature request. The form shows
+the project's privacy notice and security contact, if set.
+
+The form needs JavaScript: while the reporter types, the browser does a few seconds of
+work (a proof of work) that makes mass spam expensive. Reports stay private until a
+maintainer reviews them. Each network may have 5 reports waiting for review per project
+and send 10 reports an hour; a project with 500 waiting reports closes its form until
+the queue shrinks. Kohaku stores no email or IP address with a report.
+
+Apps can file reports through the JSON API; see [docs/api.md](docs/api.md).
+
 ## Configuration
 
 Kohaku reads its settings only from environment variables (with Compose: `.env`). There

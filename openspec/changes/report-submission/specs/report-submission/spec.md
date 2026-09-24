@@ -131,7 +131,7 @@ accepting reports right now and posts SHALL get 503, until moderation brings the
 
 #### Scenario: Parallel flood from one network
 - **WHEN** an attacker with 3 pending reports in project demo sends 10 valid submissions in parallel from one /48
-- **THEN** exactly 2 are created and the others get 429
+- **THEN** exactly 2 are created and the others get 429, or 503 where all public-write permits (request-limits) were taken
 
 #### Scenario: Leaked backup reveals no networks
 - **WHEN** an attacker holding a backup and a candidate IP address tries to test whether it submitted a pending report

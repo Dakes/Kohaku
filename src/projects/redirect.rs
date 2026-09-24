@@ -12,6 +12,12 @@ use crate::routing::urls::Urls;
 /// path is not under `api`; else the 404 of an unmatched path, until later changes
 /// serve these paths on the main host.
 pub async fn canonical(State(app): State<AppState>, uri: Uri) -> Response {
+    canonical_to(&app, uri)
+}
+
+/// The redirect of `uri` (a main-host `/p/{slug}/…` path) to its project's custom
+/// domain, or 404; also used by the project pages this change serves on the main host.
+pub fn canonical_to(app: &AppState, uri: Uri) -> Response {
     // The raw path, so the location keeps the request's own encoding.
     let Some(after) = uri.path().strip_prefix("/p/") else {
         return StatusCode::NOT_FOUND.into_response();

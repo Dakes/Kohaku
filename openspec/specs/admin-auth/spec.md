@@ -45,7 +45,8 @@ byte-identical response: status 200, the login form with one fixed error message
 submitted value. Before a request is answered, argon2id SHALL run exactly once for it,
 against the account's hash or a fixed dummy hash, so every failure costs the same work.
 
-An account required to use two-factor authentication (in this change: the `admin` role)
+An account required to use two-factor authentication (the `admin` role, and maintainers
+while "require 2FA for maintainers" is on, users-and-invites)
 that has none enrolled SHALL NOT get a session: after an otherwise correct password Kohaku
 SHALL answer with a page saying two-factor login is required and to ask the admin for a
 setup link. That answer SHALL NOT count as a failure or reset any counter.

@@ -22,7 +22,18 @@ stated otherwise:
   TOTP, disabling it, regenerating recovery codes;
 - `user.sessions_end`: a user ends their other sessions;
 - `project.create`, `project.update`, `project.delete`: the admin or `kohaku project create`
-  creates a project, changes any of its fields or deletes it (target type `project`).
+  creates a project, changes any of its fields or deletes it (target type `project`);
+- `user.create`: `kohaku admin create`;
+- `user.setup`: a setup link is used, the account as actor;
+- `user.totp_reset`: `kohaku admin reset-2fa` or the admin's "Reset 2FA";
+- `user.grants`, `user.disable`, `user.enable`: the admin changes a maintainer's grants,
+  disables or re-enables the account;
+- `invite.create`, `invite.revoke`: the admin invites or revokes (target type `invite`, the
+  invitation's id);
+- `invite.accept`: an invitation is accepted, the new account as actor and target;
+- `instance.require_2fa`: the admin switches "require 2FA for maintainers" (target
+  `instance`);
+- `instance.rekey`: `kohaku admin rekey` (target `instance`).
 
 Nothing else SHALL, notably:
 

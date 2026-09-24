@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Report to {{ project.name }}{% endblock %}
+{% block scripts %}
+<script src="{{ submit_script }}" defer></script>
+{%- endblock %}
+{% block content %}
+<h1>{% if project.features_enabled %}Report a bug or request a feature{% else %}Report a bug{% endif %}</h1>
+<p>For <strong>{{ project.name }}</strong>. Reports are public once the maintainers have reviewed them.</p>
+{%- if let Some(contact) = project.security_contact %}
+<p class="notice">Found a security issue? Do not report it here: report it privately to {{ contact }}.</p>
+{%- endif %}
+{%- if closed %}
+<p class="error" role="alert">This project is not accepting reports right now. Try again later.</p>
+{%- else %}
+{%- if let Some(error) = error %}
+<p class="error" role="alert">{{ error }}</p>
+{%- endif %}
+<noscript><p class="error">This form needs JavaScript: it does a few seconds of work in your browser to keep spam out.</p></noscript>
+<form method="post" action="{{ base }}/new" class="stacked" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
+<input type="hidden" name="pow" value="">
+<div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
+{%- if project.features_enabled %}
+<fieldset>
+<legend>This is</legend>
+<label><input type="radio" name="kind" value="bug" required{% if kind == "bug" %} checked{% endif %}> a bug: something does not work as it should</label>
+<label><input type="radio" name="kind" value="feature" required{% if kind == "feature" %} checked{% endif %}> a feature request: something new you would like</label>
+</fieldset>
+{%- endif %}
+<label for="title">Title</label>
+<input id="title" name="title" value="{{ title }}" required maxlength="200" autocomplete="off">
+<label for="body">Description (Markdown; links allowed, no images or HTML)</label>
+<textarea id="body" name="body" rows="12">
+{{ body }}</textarea>
+<p class="pow-status notice" role="status"></p>
+<button type="submit" disabled>Send the report</button>
+</form>
+{%- endif %}
+{%- if let Some(notice) = project.privacy_notice %}
+<h2>Privacy</h2>
+<p class="notice pre-line">{{ notice }}</p>
+{%- endif %}
+{% endblock %}

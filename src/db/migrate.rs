@@ -43,6 +43,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0004_users_and_invites",
         sql: include_str!("../../migrations/0004_users_and_invites.sql"),
     },
+    Migration {
+        version: 5,
+        name: "0005_reports",
+        sql: include_str!("../../migrations/0005_reports.sql"),
+    },
 ];
 
 /// Pre-migration copies kept after a new one is written.

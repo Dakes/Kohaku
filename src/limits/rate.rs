@@ -25,10 +25,17 @@ pub enum RateClass {
     Login,
     /// `POST /admin/reset`.
     Reset,
+    /// Report submissions, form and JSON, on every project (report-submission).
+    Submit,
 }
 
 impl RateClass {
-    pub const ALL: &'static [RateClass] = &[RateClass::Read, RateClass::Login, RateClass::Reset];
+    pub const ALL: &'static [RateClass] = &[
+        RateClass::Read,
+        RateClass::Login,
+        RateClass::Reset,
+        RateClass::Submit,
+    ];
 
     /// Name in the per-minute rejection counters.
     pub fn name(self) -> &'static str {
@@ -36,6 +43,7 @@ impl RateClass {
             RateClass::Read => "read",
             RateClass::Login => "login",
             RateClass::Reset => "reset",
+            RateClass::Submit => "submit",
         }
     }
 
@@ -45,6 +53,7 @@ impl RateClass {
             RateClass::Read => Budget::per(300, Duration::from_secs(60)),
             RateClass::Login => Budget::per(10, Duration::from_secs(15 * 60)),
             RateClass::Reset => Budget::per(5, Duration::from_secs(60 * 60)),
+            RateClass::Submit => Budget::per(10, Duration::from_secs(60 * 60)),
         }
     }
 
@@ -52,7 +61,7 @@ impl RateClass {
     pub fn applies_to(self, method: &Method) -> bool {
         match self {
             RateClass::Read => method == Method::GET || method == Method::HEAD,
-            RateClass::Login | RateClass::Reset => method == Method::POST,
+            RateClass::Login | RateClass::Reset | RateClass::Submit => method == Method::POST,
         }
     }
 }

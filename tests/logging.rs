@@ -244,3 +244,64 @@ async fn sign_in_flows_log_no_credentials() {
         assert!(!log.contains(marker), "log contains {marker}:\n{log}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn submissions_log_no_report_text() {
+    use kohaku::reports::pow::{SUBMIT_DIFFICULTY, solve};
+    let capture = LogCapture::default();
+    let _guard = capture.install();
+    let harness = Harness::new();
+    harness
+        .exec(
+            "INSERT INTO projects (id, slug, name, created_at) VALUES (1, 'demo', 'Demo', 1)",
+            vec![],
+        )
+        .await;
+    let (title, body) = ("t1tleMarker alice@example.com", "b0dyMarker s3cret");
+    for (kind, text) in [
+        ("feature", body),
+        ("bug", body),
+        ("bug", "b0dyMarker\n>>>>>>>>>>>>>>>>>"),
+    ] {
+        let page = body_text(harness.get(MAIN_HOST, "/p/demo/new").await).await;
+        let at = page.find("data-challenge=\"").unwrap() + 16;
+        let challenge = &page[at..at + page[at..].find('"').unwrap()];
+        let pow = solve(challenge, SUBMIT_DIFFICULTY);
+        let request = from_peer(
+            request("POST", MAIN_HOST, "/p/demo/new")
+                .header("origin", format!("https://{MAIN_HOST}"))
+                .header("content-type", "application/x-www-form-urlencoded")
+                .body(Body::from(form_encode(&[
+                    ("title", title),
+                    ("body", text),
+                    ("kind", kind),
+                    ("pow", &pow),
+                ])))
+                .unwrap(),
+            "203.0.113.77:1",
+        );
+        harness.send(request).await;
+    }
+    let json = serde_json::json!({ "title": title, "body": body, "pow": "x.1" });
+    harness
+        .send(
+            request("POST", MAIN_HOST, "/p/demo/api/v1/reports")
+                .header("content-type", "application/json")
+                .body(Body::from(json.to_string()))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(harness.count("SELECT count(*) FROM reports").await, 1);
+    harness.app.counters.flush();
+    let log = capture.text();
+    for marker in [
+        "t1tleMarker",
+        "b0dyMarker",
+        "alice",
+        "s3cret",
+        "203.0.113.77",
+        "x.1",
+    ] {
+        assert!(!log.contains(marker), "log contains {marker}:\n{log}");
+    }
+}

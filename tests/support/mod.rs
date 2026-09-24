@@ -240,6 +240,7 @@ pub fn synthetic_route(
         body: BodyClass::Default,
         multipart: Multipart::Rejected,
         headerless: Headerless::NotExempt,
+        cors: Cors::None,
         rate: &[],
         errors: ErrorFormat::Html,
     }

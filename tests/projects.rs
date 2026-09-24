@@ -556,7 +556,7 @@ async fn api_and_writes_are_never_redirected() {
     let harness = Harness::new();
     let browser = admin(&harness).await;
     create(&harness, &browser, "demo", "Demo app", "bugs.example.net").await;
-    for path in ["/p/demo/api/v1/reports", "/p/demo/api", "/p/demo/api/"] {
+    for path in ["/p/demo/api/v1/unknown", "/p/demo/api", "/p/demo/api/"] {
         let response = harness.get(MAIN_HOST, path).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
         assert_eq!(header_values(&response, "cache-control"), ["no-store"]);
@@ -571,7 +571,12 @@ async fn api_and_writes_are_never_redirected() {
                     .unwrap(),
             )
             .await;
-        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method}");
+        // Served on the main host (the form's POST) or refused, never redirected.
+        assert_ne!(
+            response.status(),
+            StatusCode::PERMANENT_REDIRECT,
+            "{method}"
+        );
         assert!(header_values(&response, "location").is_empty());
     }
 }

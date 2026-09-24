@@ -13,15 +13,17 @@ publish = false
 dev = []
 
 [dependencies]
+ammonia = { version = "4.2.0", default-features = false }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash"] }
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "matched-path", "form"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "matched-path", "form", "json", "query"] }
 base64 = { version = "0.23.1", default-features = false, features = ["std"] }
 getrandom = { version = "0.4.3", default-features = false }
 hmac = { version = "0.13.0", default-features = false }
 idna_adapter = { version = "=1.1.0", default-features = false }
 lettre = { version = "0.11.23", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls", "ring", "webpki-roots"] }
 hyper-util = { version = "0.1.20", default-features = false, features = ["tokio", "server", "http1", "service"] }
+pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
 qrcodegen = { version = "1.8.0", default-features = false }
 rusqlite = { version = "0.40.2", default-features = false, features = ["bundled"] }
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
@@ -50,6 +52,10 @@ panic = "unwind"
 opt-level = 3
 
 [profile.dev.package.blake2]
+opt-level = 3
+
+# Tests solve real proofs of work: about 2^19 SHA-256 digests each.
+[profile.dev.package.sha2]
 opt-level = 3
 
 [profile.release]

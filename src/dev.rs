@@ -42,7 +42,8 @@ pub fn routes() -> Vec<Route> {
 
     use crate::limits::rate::RateClass;
     use crate::routing::table::{
-        Access, BodyClass, CacheClass, Csp, ErrorFormat, Headerless, HostKind, Multipart, RoutePath,
+        Access, BodyClass, CacheClass, Cors, Csp, ErrorFormat, Headerless, HostKind, Multipart,
+        RoutePath,
     };
     vec![
         Route {
@@ -56,6 +57,7 @@ pub fn routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -70,6 +72,7 @@ pub fn routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },

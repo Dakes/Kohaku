@@ -269,7 +269,7 @@ async fn attacker_probes_for_the_admin_area() {
     let reference = harness.get(MAIN_HOST, "/does-not-exist").await;
     assert_eq!(reference.status(), StatusCode::NOT_FOUND);
     let reference = body_text(reference).await;
-    for path in ["/p/demo", "/p/demo/api/v1/reports"] {
+    for path in ["/p/demo", "/p/demo/api/v1/unknown"] {
         let response = harness.get(MAIN_HOST, path).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
         assert_eq!(body_text(response).await, reference, "{path}");
@@ -373,7 +373,7 @@ async fn main_host_serves_projects_only_through_the_redirect() {
         "/p/b/",
         "/p/b/r/1",
         "/p/nothing",
-        "/p/a/api/v1/reports",
+        "/p/a/api/v1/unknown",
         "/p/",
     ] {
         let response = harness.get(MAIN_HOST, path).await;

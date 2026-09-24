@@ -32,11 +32,13 @@ the early check.
 
 **D3. Proof of work.** Challenge = base64url of `purpose(1) ‖ project_id(8) ‖ report(8,
 0 unless plus_one) ‖ nonce(16) ‖ difficulty(1) ‖ expiry(8) ‖ MAC(32)` under
-`keys::Purpose::Pow` with a `PerBootKey`. Solution: decimal counter; check `SHA-256(challenge
-bytes ‖ counter as ASCII)` leading zero bits. Used set: `Mutex<HashMap<[u8;16], u64>>` keyed
+`keys::Purpose::Pow` with a `PerBootKey`. Solution: `<challenge>.<counter>`, the counter 1–20 ASCII digits; check the leading zero
+bits of `SHA-256(challenge text ‖ counter text)` (the text, so clients hash what they
+received). Used set: `Mutex<HashMap<[u8;16], u64>>` keyed
 by nonce, pruned by the scheduler sweep and on insert when over the cap. Difficulty
 constants live in `pow.rs` with the measurement (device, browser, p95) in a comment;
-starting value 18 bits for `submit`, adjusted to the 4 s target before release.
+measured at 19 bits for `submit` (headless Chrome, 6× CPU throttling: p95 2.23 s; 20
+bits would double it past the 4 s target); see `docs/api.md`.
 
 **D4. Scripts.** `static/submit.js` reads the challenge from a `data-` attribute of the form,
 starts `static/pow-worker.js` (a small synchronous SHA-256, no WebCrypto per attempt), fills
@@ -65,6 +67,29 @@ is a bug.
 **D8. Errors.** JSON error codes: `invalid_json`, `unsupported_media_type`, `invalid_field`
 (with the field name), `pow_invalid`, `rate_limited`, `too_many_pending`,
 `project_not_accepting`, `busy`. HTML re-renders keep title and body, never the honeypot.
+
+**D9. Deviations found while implementing.**
+
+1. **Render-size scenario input.** pulldown-cmark caps reference-link expansion itself, so
+   the markdown scenario uses a wide table of padded one-cell rows to exceed 256 KiB.
+2. **Parallel flood may meet the permit bound.** Ten parallel submissions can find all 8
+   public-write permits taken (request-limits); those get 503 instead of 429. The
+   scenario says so.
+3. **Link URLs must parse.** A link stays a link only when its URL uses URL characters and
+   a valid `host[:port]` authority; its scheme is lowercased before sanitizing; otherwise the
+   sanitizer would drop the `href` and leave an empty `<a>` (found by fuzzing).
+4. **Every sanitizer list set outright.** `ammonia::Builder::empty()` clears only the
+   tags; attributes and URL schemes keep ammonia's defaults unless replaced, so each
+   list is set explicitly. `ol[start]` is kept (list numbering as written).
+5. **Missing or non-string JSON fields are `invalid_json`** (400), not `invalid_field`: the
+   body does not have the documented shape. `invalid_field` (422) names a field whose
+   value breaks its rule.
+6. **The used-set flood is tested at the module** (`reports::pow`): filling 200 000 entries
+   through HTTP would need 200 000 solved challenges, and a test-only hook into the set is
+   what the project avoids. The handler's mapping of a full set to 503 is shared with the
+   public-write bound.
+7. **CORS as a route declaration.** Routes declare `cors: None | PublicRead`, so the route
+   matrix checks it like every other security property.
 
 ## Risks / Trade-offs
 

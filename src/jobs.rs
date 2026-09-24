@@ -90,6 +90,7 @@ pub async fn run(
             match job {
                 Job::Sweep => {
                     app.limiter.sweep(app.clock.now());
+                    app.pow.sweep(app.clock.unix());
                     app.counters.flush();
                 }
                 Job::Retention => {

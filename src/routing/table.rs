@@ -103,8 +103,17 @@ pub enum Multipart {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Headerless {
     NotExempt,
-    /// Passes rule 3 only; no route of this change declares it.
+    /// Passes rule 3 only: the JSON API writes, for native clients.
     Exempt,
+}
+
+/// Cross-origin reads (report-submission: Submission routes): only public GET API
+/// routes allow them, without credentials; no preflight ever gets CORS headers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cors {
+    None,
+    /// `Access-Control-Allow-Origin: *` on GET and HEAD responses.
+    PublicRead,
 }
 
 /// Body format of error responses.
@@ -126,6 +135,7 @@ pub struct Route {
     pub body: BodyClass,
     pub multipart: Multipart,
     pub headerless: Headerless,
+    pub cors: Cors,
     /// Rate classes drawn from, each only for the methods it covers.
     pub rate: &'static [RateClass],
     pub errors: ErrorFormat,
@@ -145,6 +155,7 @@ pub fn table() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Json,
         },
@@ -159,6 +170,7 @@ pub fn table() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Json,
         },
@@ -173,6 +185,7 @@ pub fn table() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -187,6 +200,7 @@ pub fn table() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -201,6 +215,7 @@ pub fn table() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -215,11 +230,13 @@ pub fn table() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
     ];
     routes.extend(admin_routes());
+    routes.extend(submission_routes());
     routes.extend(project_routes());
     routes.extend(crate::dev::routes());
     routes
@@ -245,6 +262,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -259,6 +277,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read, RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -273,6 +292,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -287,6 +307,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -301,6 +322,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -315,6 +337,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -329,6 +352,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -343,6 +367,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -357,6 +382,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -371,6 +397,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -385,6 +412,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read, RateClass::Reset],
             errors: ErrorFormat::Html,
         },
@@ -399,6 +427,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read, RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -413,6 +442,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -427,6 +457,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -441,6 +472,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -455,6 +487,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read, RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -469,6 +502,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read, RateClass::Login],
             errors: ErrorFormat::Html,
         },
@@ -483,6 +517,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -497,6 +532,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -511,6 +547,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -525,6 +562,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -539,6 +577,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -553,6 +592,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -567,6 +607,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -581,6 +622,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -595,6 +637,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[],
             errors: ErrorFormat::Html,
         },
@@ -611,6 +654,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -625,6 +669,7 @@ fn admin_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
@@ -648,8 +693,108 @@ fn project_routes() -> Vec<Route> {
             body: BodyClass::Default,
             multipart: Multipart::Rejected,
             headerless: Headerless::NotExempt,
+            cors: Cors::None,
             rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         })
         .collect()
+}
+
+/// One public project route on both hosts: at `/p/{slug}{path}` on the main host and at
+/// `{path}` on a project host.
+struct Public {
+    path: &'static str,
+    main: &'static str,
+    methods: fn() -> MethodRouter<AppState>,
+    html: bool,
+    cors: Cors,
+    headerless: Headerless,
+    rate: &'static [RateClass],
+}
+
+/// The report form, its "received" page and the JSON API writes (report-submission;
+/// change report-submission D6).
+fn submission_routes() -> Vec<Route> {
+    use crate::reports::submit;
+    let routes = [
+        Public {
+            path: "/new",
+            main: "/p/{slug}/new",
+            methods: || get(submit::form).post(submit::submit_form),
+            html: true,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read, RateClass::Submit],
+        },
+        Public {
+            path: "/received",
+            main: "/p/{slug}/received",
+            methods: || get(submit::received),
+            html: true,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
+        },
+        Public {
+            path: "/api/v1/challenge",
+            main: "/p/{slug}/api/v1/challenge",
+            methods: || get(submit::challenge_json),
+            html: false,
+            cors: Cors::PublicRead,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
+        },
+        Public {
+            path: "/api/v1/reports",
+            main: "/p/{slug}/api/v1/reports",
+            methods: || post(submit::submit_json),
+            html: false,
+            cors: Cors::None,
+            headerless: Headerless::Exempt,
+            rate: &[RateClass::Submit],
+        },
+    ];
+    let mut table = Vec::new();
+    for route in routes {
+        let example_query = if route.cors == Cors::PublicRead {
+            "?purpose=submit"
+        } else {
+            ""
+        };
+        for (host, pattern, example) in [
+            (
+                HostKind::Main,
+                route.main,
+                route.main.replace("{slug}", "demo"),
+            ),
+            (HostKind::Project, route.path, route.path.to_owned()),
+        ] {
+            // Main-host pages of a project with a custom domain redirect there (D5).
+            let cache = if route.html && host == HostKind::Main {
+                CacheClass::CanonicalRedirect
+            } else {
+                CacheClass::NoStore
+            };
+            table.push(Route {
+                host,
+                path: RoutePath::Pattern(pattern),
+                example: format!("{example}{example_query}"),
+                methods: (route.methods)(),
+                access: Access::Public,
+                cache,
+                csp: Csp::Release,
+                body: BodyClass::Default,
+                multipart: Multipart::Rejected,
+                headerless: route.headerless,
+                cors: route.cors,
+                rate: route.rate,
+                errors: if route.html {
+                    ErrorFormat::Html
+                } else {
+                    ErrorFormat::Json
+                },
+            });
+        }
+    }
+    table
 }

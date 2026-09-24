@@ -40,6 +40,8 @@ pub struct App {
     pub clock: Clock,
     /// Derives TOTP seeds.
     pub secret: Arc<InstanceSecret>,
+    /// Proof-of-work challenges and consumed nonces.
+    pub pow: crate::reports::pow::Pow,
     /// Password checks run so far: tests see that every login hashes exactly once.
     pub password_checks: std::sync::atomic::AtomicU64,
 }
@@ -63,6 +65,7 @@ impl App {
             outbox: Wakeup::default(),
             clock,
             secret: Arc::new(config.secret.clone()),
+            pow: crate::reports::pow::Pow::new()?,
             password_checks: std::sync::atomic::AtomicU64::new(0),
         })
     }

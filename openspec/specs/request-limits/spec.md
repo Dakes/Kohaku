@@ -195,7 +195,8 @@ with budgets fixed in the binary:
 
 - `login`: 10 per 15 minutes per IPv4 /32 or IPv6 /64, 80 per 15 minutes per IPv6 /48. It
   SHALL cover every request that checks a password, a TOTP code or recovery code, or a
-  single-use account token: `POST /admin/login`, `POST /admin/reset/{token}`, and every
+  single-use account token: `POST /admin/login`, `POST /admin/reset/{token}`,
+  `POST /admin/setup/{token}`, `POST /admin/invite/{token}`, and every
   re-authenticated account change (admin-auth).
 - `reset`: 5 per hour per IPv4 /32 or IPv6 /64, 40 per hour per IPv6 /48, covering
   `POST /admin/reset`.

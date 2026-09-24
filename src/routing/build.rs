@@ -27,7 +27,7 @@ use tower_http::trace::TraceLayer;
 
 use super::AppState;
 use super::hosts::{HostEntry, request_host};
-use super::table::{Access, CacheClass, Csp, ErrorFormat, HostKind, Route, RoutePath};
+use super::table::{Access, CacheClass, Cors, Csp, ErrorFormat, HostKind, Route, RoutePath};
 use super::urls::Urls;
 use crate::http::fetch::{admin_isolation_allows, admin_isolation_rejection, origin_layer};
 use crate::http::{ClientAddr, PeerAddr, RoutedHost, body, errors, headers};
@@ -114,6 +114,7 @@ fn layered(route: Route, app: &AppState) -> axum::routing::MethodRouter<AppState
         body: body_class,
         multipart,
         headerless,
+        cors,
         rate,
         errors: format,
         ..
@@ -161,6 +162,30 @@ fn layered(route: Route, app: &AppState) -> axum::routing::MethodRouter<AppState
         ))
         .layer::<_, Infallible>(from_fn_with_state(format, errors::layer))
         .layer::<_, Infallible>(from_fn_with_state((cache, csp), cache_layer))
+        .layer::<_, Infallible>(from_fn_with_state(cors, cors_layer))
+}
+
+/// Allows cross-origin reads of a `PublicRead` route's GET and HEAD responses, and
+/// removes any CORS header a handler set elsewhere.
+async fn cors_layer(State(cors): State<Cors>, request: Request, next: Next) -> Response {
+    let read = request.method() == Method::GET || request.method() == Method::HEAD;
+    let mut response = next.run(request).await;
+    let headers = response.headers_mut();
+    let names: Vec<_> = headers
+        .keys()
+        .filter(|name| name.as_str().starts_with("access-control-"))
+        .cloned()
+        .collect();
+    for name in names {
+        headers.remove(name);
+    }
+    if cors == Cors::PublicRead && read {
+        headers.insert(
+            header::ACCESS_CONTROL_ALLOW_ORIGIN,
+            HeaderValue::from_static("*"),
+        );
+    }
+    response
 }
 
 /// Sets the declared `Cache-Control` and drops any CSP a handler set on a route

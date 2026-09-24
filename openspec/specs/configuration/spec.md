@@ -60,7 +60,7 @@ non-zero.
   `docker-compose.yml` builds it from the `KOHAKU_DOMAIN` placeholder), naming each; the check SHALL
   cover every setting `.env.example` fills with a placeholder instead of a working value.
 - `kohaku backup` and `kohaku admin unlock` SHALL require and validate only `KOHAKU_SECRET`;
-  `kohaku admin reset-password` and `kohaku project create` only `KOHAKU_SECRET` and
+  `kohaku project create` and every other `admin` command only `KOHAKU_SECRET` and
   `KOHAKU_BASE_URL`; `kohaku restore`
   and `kohaku healthcheck` SHALL require no setting from this spec. Any setting a command reads SHALL
   be validated by the `kohaku serve` rules.
@@ -103,13 +103,14 @@ its own label.
 
 The database SHALL hold one keycheck, the value derived with label `kohaku/keycheck`. On a newly
 created database without one, `kohaku serve` SHALL store the configured secret's keycheck before
-accepting any request, and every other command except `kohaku restore` SHALL refuse the
-database. Otherwise every command that opens the database except `kohaku restore` SHALL compare
+accepting any request, and every other command except `kohaku restore` and `kohaku admin rekey` SHALL refuse the
+database. Otherwise every command that opens the database except those two SHALL compare
 the stored keycheck with the configured secret's before applying a migration, copying the
 database, writing any row or listening on any port; on a mismatch it SHALL exit non-zero stating
 that `KOHAKU_SECRET` does not match the database, with neither the secret nor either
-keycheck in the error. `kohaku restore`, the only command in this change that skips the
-keycheck, SHALL NOT compare it; the next command opening the restored database does.
+keycheck in the error. `kohaku restore` and `kohaku admin rekey` SHALL NOT compare it: the
+first replaces the database (the next command opening it compares), the second replaces the
+keycheck (users-and-invites).
 
 #### Scenario: Wrong secret refused
 - **WHEN** `kohaku serve` starts on an empty data directory with secret A, restarts with A, then starts with secret B

@@ -24,17 +24,30 @@ pub enum Purpose {
     Totp,
     /// Keys of the per-address mail buckets, under a per-boot key (request-limits).
     MailAddress,
+    /// Proof-of-work challenges, under a per-boot key (report-submission).
+    Pow,
+    /// Source keys of pending reports: a network prefix under the instance secret
+    /// (report-submission: Pending caps).
+    Source,
 }
 
 impl Purpose {
     /// Every purpose, for the uniqueness test.
-    pub const ALL: &'static [Purpose] = &[Purpose::Keycheck, Purpose::Totp, Purpose::MailAddress];
+    pub const ALL: &'static [Purpose] = &[
+        Purpose::Keycheck,
+        Purpose::Totp,
+        Purpose::MailAddress,
+        Purpose::Pow,
+        Purpose::Source,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
             Purpose::Keycheck => "kohaku/keycheck",
             Purpose::Totp => "kohaku/totp",
             Purpose::MailAddress => "kohaku/mail-address",
+            Purpose::Pow => "kohaku/pow",
+            Purpose::Source => "kohaku/source",
         }
     }
 }
