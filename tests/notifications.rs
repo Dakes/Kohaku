@@ -127,7 +127,10 @@ async fn spam_wave_becomes_one_mail() {
     assert_eq!(recipients, ["admin@example.org", "m@example.org"]);
     // Moderation frees a slot; the next report's mail waits another 10 minutes.
     harness
-        .exec("UPDATE reports SET status = 'spam', source_key = NULL WHERE number = 1", vec![])
+        .exec(
+            "UPDATE reports SET status = 'spam', source_key = NULL WHERE number = 1",
+            vec![],
+        )
         .await;
     arrive(&harness, start + COALESCE_SECONDS + 1, 251).await;
     for (_, due, _) in unsent(&harness).await {
