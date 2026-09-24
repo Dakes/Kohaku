@@ -22,15 +22,15 @@ use crate::routing::AppState;
 use crate::routing::hosts::ProjectId;
 
 /// A project as a public route found it.
-struct Public {
-    project: Project,
+pub(crate) struct Public {
+    pub(crate) project: Project,
     /// Path prefix of its pages: `/p/{slug}` on the main host, empty on its domain.
-    base: String,
+    pub(crate) base: String,
 }
 
 /// The project of a public request: from the path's slug on the main host, from the
 /// host map's entry on a project host. `None` answers 404, like any unknown path.
-async fn resolve(
+pub(crate) async fn resolve(
     app: &AppState,
     params: &RawPathParams,
     host_project: Option<ProjectId>,
@@ -67,7 +67,7 @@ async fn resolve(
     }
 }
 
-fn server_error(failure: &DbFailure) -> Response {
+pub(crate) fn server_error(failure: &DbFailure) -> Response {
     tracing::error!("submission failed: {failure}");
     StatusCode::INTERNAL_SERVER_ERROR.into_response()
 }
@@ -93,7 +93,7 @@ fn challenge(app: &AppState, project: &Project) -> Option<String> {
 
 /// On the main host, a project with a custom domain has its pages there (projects:
 /// Canonical redirect); `None` when this request is to be served here.
-fn redirect(app: &AppState, public: &Public, uri: Uri) -> Option<Response> {
+pub(crate) fn redirect(app: &AppState, public: &Public, uri: Uri) -> Option<Response> {
     if public.base.is_empty()
         || app
             .host_map
@@ -182,14 +182,7 @@ fn form_page(app: &AppState, public: &Public, shown: Shown<'_>) -> Response {
 /// Whether the project's 500 pending reports close the form now.
 async fn project_full(app: &AppState, project_id: i64) -> Result<bool, DbFailure> {
     app.db
-        .read(move |conn| {
-            conn.query_row(
-                "SELECT count(*) >= ?2 FROM reports WHERE project_id = ?1 AND status = 'pending'",
-                rusqlite::params![project_id, super::PENDING_PER_PROJECT],
-                |row| row.get(0),
-            )
-            .map_err(DbFailure::from)
-        })
+        .read(move |conn| super::project_full(conn, project_id).map_err(DbFailure::from))
         .await
 }
 
@@ -466,7 +459,7 @@ fn see_other(path: &str) -> Response {
 }
 
 /// A JSON error: `{"error", "message"}`, plus the field or a fresh challenge.
-fn json_error(
+pub(crate) fn json_error(
     status: StatusCode,
     code: &str,
     message: &str,

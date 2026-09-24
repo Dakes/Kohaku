@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block content %}
+<h1>{{ name }}</h1>
+<p><a href="{{ base }}/new">{% if features %}Report a bug or request a feature{% else %}Report a bug{% endif %}</a></p>
+<nav class="tabs">
+{%- for tab in tabs %}
+{%- if tab.current %}
+<strong>{{ tab.label }}</strong>
+{%- else %}
+<a href="{{ base }}/?status={{ tab.status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">{{ tab.label }}</a>
+{%- endif %}
+{%- endfor %}
+</nav>
+{%- if kinds %}
+<p class="notice">Show:
+{%- if kind.is_none() %} <strong>all</strong>{% else %} <a href="{{ base }}/?status={{ status }}">all</a>{% endif %},
+{%- if kind == Some("bug") %} <strong>bugs</strong>{% else %} <a href="{{ base }}/?status={{ status }}&amp;kind=bug">bugs</a>{% endif %},
+{%- if kind == Some("feature") %} <strong>feature requests</strong>{% else %} <a href="{{ base }}/?status={{ status }}&amp;kind=feature">feature requests</a>{% endif %}
+</p>
+{%- endif %}
+{%- if rows.is_empty() %}
+<p>Nothing here yet.</p>
+{%- else %}
+<ul class="reports">
+{%- for row in rows %}
+<li><a href="{{ base }}/r/{{ row.number }}">#{{ row.number }} {{ row.title }}</a>{% if kinds %} <span class="kind kind-{{ row.kind }}">{{ row.kind_label }}</span>{% endif %} <span class="status">{{ row.status_label }}</span></li>
+{%- endfor %}
+</ul>
+{%- endif %}
+{%- if let Some(next) = next %}
+<p><a href="{{ base }}/?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}&amp;cursor={{ next }}">Older</a></p>
+{%- endif %}
+{% endblock %}

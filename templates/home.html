@@ -14,15 +14,14 @@
 <p>No projects are granted to you yet. Ask the admin for access.</p>
 {%- endif %}
 {%- else %}
-<ul>
-{%- for project in projects %}
-{%- if nav.admin %}
-<li><a href="/admin/p/{{ project.slug }}/settings">{{ project.settings.name }}</a> ({{ project.slug }}{% if let Some(host) = project.settings.public_host %}, {{ host }}{% endif %})</li>
-{%- else %}
-<li>{{ project.settings.name }} ({{ project.slug }})</li>
-{%- endif %}
+<table class="list">
+<thead><tr><th>Project</th><th>Pending</th><th>Open</th><th>In progress</th></tr></thead>
+<tbody>
+{%- for (project, counts) in projects %}
+<tr><td><a href="/admin/p/{{ project.slug }}">{{ project.settings.name }}</a> ({{ project.slug }}{% if let Some(host) = project.settings.public_host %}, {{ host }}{% endif %})</td><td>{% if counts.0 > 0 %}<strong><a href="/admin/p/{{ project.slug }}?status=pending">{{ counts.0 }}</a></strong>{% else %}0{% endif %}</td><td>{{ counts.1 }}</td><td>{{ counts.2 }}</td></tr>
 {%- endfor %}
-</ul>
+</tbody>
+</table>
 {%- if nav.admin %}
 <p><a href="/admin/projects">Manage projects</a></p>
 {%- endif %}

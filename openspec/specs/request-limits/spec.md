@@ -225,3 +225,14 @@ as the public mail budget and queue nothing.
 #### Scenario: Attacker mail-bombs one mailbox from many networks
 - **WHEN** an attacker requests resets for `victim@example.org`, `Victim+a@Example.org`, ` victim+b@example.org` and `VICTIM@example.org` from four different /48s within one hour
 - **THEN** the first three are accepted and the fourth gets 429, and no log line or database row contains the address or its HMAC
+
+### Requirement: Submit rate-limit class
+
+The `submit` class SHALL use the per-prefix buckets with budgets fixed in the binary: 10 per
+hour per IPv4 /32 or IPv6 /64 and 80 per hour per IPv6 /48, covering `POST /new` and
+`POST /api/v1/reports` on both hosts of every project, shared across projects. Challenge
+requests belong to `read`.
+
+#### Scenario: Attacker submits across projects
+- **WHEN** an attacker at `203.0.113.5` posts 6 reports to project A and 5 to project B within one hour, each with a valid proof of work
+- **THEN** 10 are processed and the 11th gets 429 without its body being read

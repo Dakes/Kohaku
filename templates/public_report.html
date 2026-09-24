@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}#{{ number }} {{ title }}{% endblock %}
+{% block content %}
+<p><a href="{{ base }}/">{{ name }}</a></p>
+<h1>#{{ number }} {{ title }}</h1>
+<p>{% if kinds %}<span class="kind kind-{{ kind }}">{{ kind_label }}</span> {% endif %}<span class="status">{{ status_label }}</span> · reported {{ created }}</p>
+{%- if let Some(reason) = close_reason %}
+<p class="notice">Closed: {{ reason }}</p>
+{%- endif %}
+<div class="markdown">{{ body_html|safe }}</div>
+{%- if !notes.is_empty() %}
+<h2>Notes from the maintainers</h2>
+{%- for note in notes %}
+<section class="note">
+<p class="notice">{{ note.date }}</p>
+<div class="markdown">{{ note.html|safe }}</div>
+</section>
+{%- endfor %}
+{%- endif %}
+{% endblock %}

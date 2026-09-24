@@ -1,0 +1,253 @@
+//! Every public read of reports and notes (moderation: Visibility; change moderation
+//! D2, D6). The only module that names `public_reports` and `public_notes`, and the only
+//! one public routes read reports through; it hands out [`PublicReport`] and
+//! [`PublicNote`] alone.
+
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use rusqlite::{Connection, OptionalExtension, params};
+
+/// Reports per list page.
+pub const PAGE_SIZE: usize = 50;
+
+/// A public list tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    Open,
+    InProgress,
+    Closed,
+    Fixed,
+}
+
+impl Tab {
+    pub const ALL: &'static [Tab] = &[Tab::Open, Tab::InProgress, Tab::Closed, Tab::Fixed];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tab::Open => "open",
+            Tab::InProgress => "in_progress",
+            Tab::Closed => "closed",
+            Tab::Fixed => "fixed",
+        }
+    }
+
+    /// `None` for anything but a public status, pending and spam included.
+    pub fn parse(text: &str) -> Option<Tab> {
+        Tab::ALL.iter().copied().find(|tab| tab.as_str() == text)
+    }
+}
+
+/// A report as the public may see it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicReport {
+    pub number: i64,
+    pub kind: String,
+    pub title: String,
+    pub status: String,
+    pub close_reason: Option<String>,
+    /// `None` while the project has +1 off.
+    pub plus_one_count: Option<i64>,
+    pub created_at: i64,
+    pub status_changed_at: i64,
+}
+
+/// A public note: no author.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicNote {
+    pub body: String,
+    pub created_at: i64,
+}
+
+/// A report's detail: the report, its Markdown body and its notes, oldest first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicDetail {
+    pub report: PublicReport,
+    pub body: String,
+    pub notes: Vec<PublicNote>,
+}
+
+/// A page of a list and the cursor of the next, if any.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    pub items: Vec<PublicReport>,
+    pub next: Option<String>,
+}
+
+/// A list position: the last row's key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cursor {
+    Number(i64),
+    Changed(i64, i64),
+}
+
+impl Cursor {
+    fn encode(self) -> String {
+        match self {
+            Cursor::Number(number) => URL_SAFE_NO_PAD.encode(number.to_be_bytes()),
+            Cursor::Changed(at, number) => {
+                URL_SAFE_NO_PAD.encode([at.to_be_bytes(), number.to_be_bytes()].concat())
+            }
+        }
+    }
+
+    /// The cursor of `tab` in `text`; `None` for anything malformed.
+    pub fn decode(tab: Tab, text: &str) -> Option<Cursor> {
+        if text.len() > 22 {
+            return None;
+        }
+        let bytes = URL_SAFE_NO_PAD.decode(text).ok()?;
+        let int = |range: std::ops::Range<usize>| -> Option<i64> {
+            Some(i64::from_be_bytes(bytes.get(range)?.try_into().ok()?))
+        };
+        match (tab, bytes.len()) {
+            (Tab::Fixed, 16) => Some(Cursor::Changed(int(0..8)?, int(8..16)?)),
+            (Tab::Open | Tab::InProgress | Tab::Closed, 8) => Some(Cursor::Number(int(0..8)?)),
+            _ => None,
+        }
+    }
+}
+
+const COLUMNS: &str = "r.number, r.kind, r.title, r.status, r.close_reason,
+    CASE WHEN p.plus_one_enabled THEN r.plus_one_count END, r.created_at, r.status_changed_at";
+
+fn report_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<PublicReport> {
+    Ok(PublicReport {
+        number: row.get(0)?,
+        kind: row.get(1)?,
+        title: row.get(2)?,
+        status: row.get(3)?,
+        close_reason: row.get(4)?,
+        plus_one_count: row.get(5)?,
+        created_at: row.get(6)?,
+        status_changed_at: row.get(7)?,
+    })
+}
+
+/// One page of `tab` in project `project_id`, optionally of one kind, after `cursor`.
+pub fn list(
+    conn: &Connection,
+    project_id: i64,
+    tab: Tab,
+    kind: Option<&str>,
+    cursor: Option<Cursor>,
+) -> rusqlite::Result<Page> {
+    let limit = i64::try_from(PAGE_SIZE + 1).expect("a small page size");
+    let (order, after) = match tab {
+        Tab::Fixed => (
+            "r.status_changed_at DESC, r.number DESC",
+            "(?4 IS NULL OR (r.status_changed_at, r.number) < (?4, ?5))",
+        ),
+        _ => ("r.number DESC", "(?5 IS NULL OR r.number < ?5)"),
+    };
+    let (at, number) = match cursor {
+        Some(Cursor::Changed(at, number)) => (Some(at), Some(number)),
+        Some(Cursor::Number(number)) => (None, Some(number)),
+        None => (None, None),
+    };
+    let mut items: Vec<PublicReport> = conn
+        .prepare(&format!(
+            "SELECT {COLUMNS} FROM public_reports r JOIN projects p ON p.id = r.project_id
+             WHERE r.project_id = ?1 AND r.status = ?2 AND (?3 IS NULL OR r.kind = ?3)
+               AND {after}
+             ORDER BY {order} LIMIT ?6"
+        ))?
+        .query_map(
+            params![project_id, tab.as_str(), kind, at, number, limit],
+            report_of,
+        )?
+        .collect::<rusqlite::Result<_>>()?;
+    let next = if items.len() > PAGE_SIZE {
+        items.truncate(PAGE_SIZE);
+        items.last().map(|last| {
+            match tab {
+                Tab::Fixed => Cursor::Changed(last.status_changed_at, last.number),
+                _ => Cursor::Number(last.number),
+            }
+            .encode()
+        })
+    } else {
+        None
+    };
+    Ok(Page { items, next })
+}
+
+/// Public report `number` of the project with its notes; `None` for a private or
+/// nonexistent one alike.
+pub fn detail(
+    conn: &Connection,
+    project_id: i64,
+    number: i64,
+) -> rusqlite::Result<Option<PublicDetail>> {
+    let found: Option<(i64, PublicReport, String)> = conn
+        .query_row(
+            &format!(
+                "SELECT r.id, r.body, {COLUMNS} FROM public_reports r
+                 JOIN projects p ON p.id = r.project_id
+                 WHERE r.project_id = ?1 AND r.number = ?2"
+            ),
+            params![project_id, number],
+            |row| {
+                let report = PublicReport {
+                    number: row.get(2)?,
+                    kind: row.get(3)?,
+                    title: row.get(4)?,
+                    status: row.get(5)?,
+                    close_reason: row.get(6)?,
+                    plus_one_count: row.get(7)?,
+                    created_at: row.get(8)?,
+                    status_changed_at: row.get(9)?,
+                };
+                Ok((row.get(0)?, report, row.get(1)?))
+            },
+        )
+        .optional()?;
+    let Some((id, report, body)) = found else {
+        return Ok(None);
+    };
+    let notes = conn
+        .prepare("SELECT body, created_at FROM public_notes WHERE report_id = ?1 ORDER BY id")?
+        .query_map([id], |row| {
+            Ok(PublicNote {
+                body: row.get(0)?,
+                created_at: row.get(1)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(Some(PublicDetail {
+        report,
+        body,
+        notes,
+    }))
+}
+
+/// Whether the project's pages tell bugs and feature requests apart: it takes feature
+/// requests, or has a public one.
+pub fn shows_kinds(conn: &Connection, project_id: i64) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT (SELECT features_enabled FROM projects WHERE id = ?1)
+             OR EXISTS (SELECT 1 FROM public_reports WHERE project_id = ?1 AND kind = 'feature')",
+        [project_id],
+        |row| row.get(0),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cursors_round_trip_and_reject_everything_else() {
+        let number = Cursor::Number(120);
+        assert_eq!(Cursor::decode(Tab::Open, &number.encode()), Some(number));
+        let changed = Cursor::Changed(1_800_000_000, 7);
+        assert_eq!(Cursor::decode(Tab::Fixed, &changed.encode()), Some(changed));
+        assert_eq!(Cursor::decode(Tab::Fixed, &number.encode()), None);
+        assert_eq!(Cursor::decode(Tab::Open, &changed.encode()), None);
+        for bad in ["", "%00%ff", "AAAA", "AAAAAAAAAAA=", &"A".repeat(10_240)] {
+            assert_eq!(Cursor::decode(Tab::Open, bad), None, "{bad:?}");
+        }
+        assert_eq!(Tab::parse("pending"), None);
+        assert_eq!(Tab::parse("spam"), None);
+        assert_eq!(Tab::parse("hidden"), None);
+    }
+}

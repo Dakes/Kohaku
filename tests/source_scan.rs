@@ -133,9 +133,24 @@ fn templates() -> Vec<(String, String)> {
     files
 }
 
-/// Ways a template or template struct could turn off askama's escaping.
+/// Ways a template or template struct could turn off askama's escaping. `|safe` is
+/// allowed only on a field named `…html`, which [`html_fields_are_sanitized`] requires
+/// to be a `markdown::Html`.
 fn escaping_disabled(text: &str) -> Option<&'static str> {
     let squeezed: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    // A template may not bind its own `…html` name, which would dodge the field check.
+    if squeezed.contains("{%let")
+        && squeezed.split("{%let").skip(1).any(|rest| {
+            let name: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            name.ends_with("html")
+        })
+    {
+        return Some("{% let …html");
+    }
+    let squeezed = sanitized_html_allowed(&squeezed);
     [
         "|safe",
         "|escape(\"none\")",
@@ -170,4 +185,130 @@ fn the_escaping_check_catches_a_planted_safe() {
         assert!(escaping_disabled(planted).is_some(), "{planted}");
     }
     assert_eq!(escaping_disabled("{{ title }}"), None);
+}
+
+/// `squeezed` with every `{{a.b_html|safe}}` (a field path ending in `html`) made plain.
+fn sanitized_html_allowed(squeezed: &str) -> String {
+    let mut out = String::new();
+    let mut rest = squeezed;
+    while let Some(start) = rest.find("{{") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("}}") else {
+            out.push_str(&rest[start..]);
+            return out;
+        };
+        let inner = &after[..end];
+        let path = inner.strip_suffix("|safe");
+        let allowed = path.is_some_and(|path| {
+            path.ends_with("html")
+                && path
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+        });
+        out.push_str("{{");
+        out.push_str(if allowed {
+            path.unwrap_or(inner)
+        } else {
+            inner
+        });
+        out.push_str("}}");
+        rest = &after[end + 2..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Every struct field named `…html` holds sanitized Markdown output, the one
+/// type printed with `|safe`.
+#[test]
+fn html_fields_are_sanitized() {
+    for file in rust_files(Path::new("src")) {
+        let text = fs::read_to_string(root().join(&file)).expect("read source file");
+        for line in text.lines() {
+            let line = line.trim();
+            let Some((name, ty)) = line.split_once(':') else {
+                continue;
+            };
+            let name = name.trim_start_matches("pub ").trim();
+            let field =
+                !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if field && name.ends_with("html") && !line.ends_with(';') && !line.contains('=') {
+                let ty = ty.trim().trim_end_matches(',');
+                assert!(
+                    ty == "Html" || ty == "Vec<Html>",
+                    "{}: field {name} is {ty}, not markdown::Html",
+                    file.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_raw_html_field_is_caught() {
+    assert!(escaping_disabled("{{ title|safe }}").is_some());
+    assert!(escaping_disabled("{{ body_html|safe }}").is_none());
+    assert!(escaping_disabled("{{ note.html|safe }}").is_none());
+    assert!(escaping_disabled("{{ title ~ body_html|safe }}").is_some());
+    assert!(escaping_disabled("{{ body_html|safe }} {{ title|safe }}").is_some());
+    assert!(escaping_disabled("{% let x_html = title %}{{ x_html|safe }}").is_some());
+}
+
+/// The modules serving public report routes: they read reports only through
+/// `reports::public` and the submission functions, never by naming a table.
+const PUBLIC_HANDLERS: &[&str] = &["src/reports/pages.rs", "src/reports/submit.rs"];
+
+/// SQL naming a report table directly, or a public view outside `reports::public`.
+fn public_read_violations(file: &str, text: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let lower = line.to_ascii_lowercase();
+        let names_table = [
+            "from reports",
+            "join reports",
+            "update reports",
+            "into reports",
+            "report_notes",
+        ]
+        .iter()
+        .any(|needle| lower.contains(needle));
+        if PUBLIC_HANDLERS.contains(&file) && names_table {
+            found.push(format!("{file}:{}", n + 1));
+        }
+        let names_view = lower.contains("public_reports") || lower.contains("public_notes");
+        if names_view && file != "src/reports/public.rs" {
+            found.push(format!("{file}:{}", n + 1));
+        }
+    }
+    found
+}
+
+#[test]
+fn public_reads_go_through_the_public_module() {
+    let mut found = Vec::new();
+    for file in rust_files(Path::new("src")) {
+        let name = file.to_string_lossy().into_owned();
+        let text = fs::read_to_string(root().join(&file)).expect("read source file");
+        found.extend(public_read_violations(&name, &text));
+    }
+    assert!(
+        found.is_empty(),
+        "public reads outside reports::public: {found:?}"
+    );
+}
+
+#[test]
+fn a_planted_public_query_is_caught() {
+    let planted = "let x = conn.query_row(\"SELECT title FROM reports WHERE number = ?1\");";
+    assert_eq!(
+        public_read_violations("src/reports/pages.rs", planted),
+        ["src/reports/pages.rs:1"]
+    );
+    let view = "conn.prepare(\"SELECT * FROM public_reports\")";
+    assert_eq!(
+        public_read_violations("src/admin/reports.rs", view).len(),
+        1
+    );
+    assert!(public_read_violations("src/reports/public.rs", view).is_empty());
 }

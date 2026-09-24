@@ -1,7 +1,10 @@
 //! Reports: field rules, the source key, the pending caps and the one insert that
 //! enforces them (report-submission; change report-submission D1, D2).
 
+pub mod moderate;
+pub mod pages;
 pub mod pow;
+pub mod public;
 pub mod submit;
 
 use std::net::IpAddr;
@@ -170,6 +173,15 @@ pub fn cap_reached(
     } else {
         None
     })
+}
+
+/// Whether the project has its 500 pending reports: the form closes.
+pub fn project_full(conn: &Connection, project_id: i64) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT count(*) >= ?2 FROM reports WHERE project_id = ?1 AND status = 'pending'",
+        params![project_id, PENDING_PER_PROJECT],
+        |row| row.get(0),
+    )
 }
 
 /// Why an insert did not happen; either way nothing was written.

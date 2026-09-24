@@ -27,9 +27,9 @@ sent was used up, so you can retry without asking for a new one.
 |---|---|---|
 | 400 | `invalid_json` | Not a JSON object with string fields `title` and `pow` |
 | 400 | `pow_invalid` | Proof of work malformed, for another project, expired (10 minutes), unsolved or already used |
-| 400 | `invalid_field` | `purpose` of a challenge request is not `submit` |
+| 400 | `invalid_field` | `purpose` of a challenge request is not `submit`, or a list's `status`, `kind` or `cursor` is not one of its values |
 | 403 | `forbidden` | Sent from a web page on another origin |
-| 404 | `not_found` | No such project |
+| 404 | `not_found` | No such project, or no public report with that number |
 | 413 | `too_large` | Body over 64 KiB |
 | 415 | `unsupported_media_type` | Not `Content-Type: application/json` |
 | 422 | `invalid_field` | A field breaks its rule; see `field` |
@@ -37,6 +37,32 @@ sent was used up, so you can retry without asking for a new one.
 | 429 | `too_many_pending` | 5 reports from your network already wait for review in this project |
 | 503 | `project_not_accepting` | 500 reports wait for review in this project |
 | 503 | `busy` | The server is busy; retry in a moment |
+
+## Read reports
+
+Only public reports are listed: open, in progress, closed and fixed. A report waiting for
+review, rejected as spam or hidden answers 404, like one that does not exist.
+
+`GET {base}/api/v1/reports?status=open&kind=bug&cursor=…` → `200`
+
+```json
+{"items": [{"number": 12, "kind": "bug", "title": "Crash when saving", "status": "open",
+  "close_reason": null, "plus_one_count": 3, "created_at": "2026-09-24T10:00:00Z",
+  "status_changed_at": "2026-09-24T12:00:00Z", "url": "https://bugs.example.org/r/12"}],
+ "next": "AAAAAAAAAAw"}
+```
+
+- `status`: `open` (default), `in_progress`, `closed` or `fixed`; anything else is 400.
+- `kind`: `bug` or `feature`, optional.
+- `cursor`: the `next` of the previous page; `null` means there is no further page. Pages
+  hold 50 reports: open, in progress and closed by number, newest first; fixed by when they
+  were fixed, newest first. A report never appears twice while you page.
+- `close_reason` is set only for closed reports; `plus_one_count` is `null` when the
+  project has +1 votes off. A fixed feature request is shown as "Implemented" on the pages;
+  its `status` is `fixed` too.
+
+`GET {base}/api/v1/reports/{number}` adds `body` (Markdown), `body_html` (sanitized HTML, as
+on the page) and `notes`, each `{"body", "body_html", "created_at"}`, oldest first.
 
 ## Get a challenge
 

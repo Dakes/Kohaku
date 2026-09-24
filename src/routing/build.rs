@@ -213,6 +213,13 @@ async fn cache_layer(
                 "no-store"
             }
         }
+        CacheClass::PublicPage => {
+            if response.status() == StatusCode::PERMANENT_REDIRECT {
+                REDIRECT_MAX_AGE
+            } else {
+                "no-cache"
+            }
+        }
     };
     let headers = response.headers_mut();
     headers.remove(header::CACHE_CONTROL);

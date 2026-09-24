@@ -38,6 +38,12 @@ fn describe(status: StatusCode) -> (&'static str, &'static str, &'static str) {
             "This address does not accept that method.",
         ),
         408 => ("timeout", "Request timeout", "The request took too long."),
+        409 => (
+            "conflict",
+            "Changed meanwhile",
+            "The report changed meanwhile, or that change is not possible from its status. \
+             Reload the page and try again.",
+        ),
         413 => ("too_large", "Too large", "The request is too large."),
         415 => (
             "unsupported_media_type",

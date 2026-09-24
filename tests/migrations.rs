@@ -339,6 +339,13 @@ const SHIPPED_SAMPLES: Samples = &[
                  1, 1, 1)",
         ),
     ),
+    (
+        "report_notes",
+        Some(
+            "INSERT INTO report_notes (report_id, body, created_at, updated_at)
+             VALUES (1, 'A *note*', 1, 1)",
+        ),
+    ),
 ];
 
 /// Migrates a new database to each version k, inserts a sample row into every table,

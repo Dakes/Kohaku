@@ -51,6 +51,15 @@ pub enum Action {
     InviteAccept,
     InstanceRequire2fa,
     InstanceRekey,
+    ReportApprove,
+    ReportReject,
+    ReportStatus,
+    ReportEdit,
+    ReportKind,
+    ReportDelete,
+    NoteCreate,
+    NoteEdit,
+    NoteDelete,
 }
 
 impl Action {
@@ -78,6 +87,15 @@ impl Action {
         Action::InviteAccept,
         Action::InstanceRequire2fa,
         Action::InstanceRekey,
+        Action::ReportApprove,
+        Action::ReportReject,
+        Action::ReportStatus,
+        Action::ReportEdit,
+        Action::ReportKind,
+        Action::ReportDelete,
+        Action::NoteCreate,
+        Action::NoteEdit,
+        Action::NoteDelete,
     ];
 
     pub fn identifier(self) -> &'static str {
@@ -105,6 +123,15 @@ impl Action {
             Action::InviteAccept => "invite.accept",
             Action::InstanceRequire2fa => "instance.require_2fa",
             Action::InstanceRekey => "instance.rekey",
+            Action::ReportApprove => "report.approve",
+            Action::ReportReject => "report.reject",
+            Action::ReportStatus => "report.status",
+            Action::ReportEdit => "report.edit",
+            Action::ReportKind => "report.kind",
+            Action::ReportDelete => "report.delete",
+            Action::NoteCreate => "note.create",
+            Action::NoteEdit => "note.edit",
+            Action::NoteDelete => "note.delete",
         }
     }
 }
@@ -118,10 +145,13 @@ pub enum Target {
     Project(i64),
     /// An invitation: its `tokens` id.
     Invite(i64),
+    Report(i64),
+    Note(i64),
 }
 
 impl Target {
-    pub const TYPES: &'static [&'static str] = &["instance", "user", "project", "invite"];
+    pub const TYPES: &'static [&'static str] =
+        &["instance", "user", "project", "invite", "report", "note"];
 
     fn columns(self) -> (&'static str, Option<i64>) {
         match self {
@@ -129,6 +159,8 @@ impl Target {
             Target::User(id) => ("user", Some(id)),
             Target::Project(id) => ("project", Some(id)),
             Target::Invite(id) => ("invite", Some(id)),
+            Target::Report(id) => ("report", Some(id)),
+            Target::Note(id) => ("note", Some(id)),
         }
     }
 }

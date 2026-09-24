@@ -63,6 +63,9 @@ pub enum CacheClass {
     /// `max-age=3600` on a 308 to a project's custom domain (projects: Canonical
     /// redirect to the custom domain), else `no-store`.
     CanonicalRedirect,
+    /// A public page on the main host: `max-age=3600` on its 308 to the custom domain,
+    /// else `no-cache` (moderation: Public pages and read API).
+    PublicPage,
 }
 
 /// The route's Content-Security-Policy.
@@ -249,7 +252,7 @@ const EXAMPLE_INVITE: &str = "/admin/invite/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 /// The admin area (admin-auth; change admin-auth D3): main host only, `no-store`.
 fn admin_routes() -> Vec<Route> {
-    use crate::admin::{account, links, login, projects, reset, users};
+    use crate::admin::{account, links, login, projects, reports, reset, users};
     vec![
         Route {
             host: HostKind::Main,
@@ -641,6 +644,186 @@ fn admin_routes() -> Vec<Route> {
             rate: &[],
             errors: ErrorFormat::Html,
         },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}"),
+            example: "/admin/p/demo".to_owned(),
+            methods: get(reports::list),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[RateClass::Read],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}"),
+            example: "/admin/p/demo/r/1".to_owned(),
+            methods: get(reports::show),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[RateClass::Read],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/approve"),
+            example: "/admin/p/demo/r/1/approve".to_owned(),
+            methods: post(reports::approve),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/reject"),
+            example: "/admin/p/demo/r/1/reject".to_owned(),
+            methods: post(reports::reject),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/status"),
+            example: "/admin/p/demo/r/1/status".to_owned(),
+            methods: post(reports::change_status),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/edit"),
+            example: "/admin/p/demo/r/1/edit".to_owned(),
+            methods: post(reports::edit),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/kind"),
+            example: "/admin/p/demo/r/1/kind".to_owned(),
+            methods: post(reports::change_kind),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/notes"),
+            example: "/admin/p/demo/r/1/notes".to_owned(),
+            methods: post(reports::add_note),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/notes/{note}/edit"),
+            example: "/admin/p/demo/r/1/notes/1/edit".to_owned(),
+            methods: post(reports::edit_note),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/notes/{note}/delete"),
+            example: "/admin/p/demo/r/1/notes/1/delete".to_owned(),
+            methods: post(reports::delete_note),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/r/{number}/delete"),
+            example: "/admin/p/demo/r/1/delete".to_owned(),
+            methods: post(reports::delete),
+            access: Access::Project(Cap::ProjectAdmin),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/p/{slug}/bulk"),
+            example: "/admin/p/demo/bulk?action=all".to_owned(),
+            methods: get(reports::bulk_confirm).post(reports::bulk_reject),
+            access: Access::Project(Cap::Moderate),
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[RateClass::Read],
+            errors: ErrorFormat::Html,
+        },
         // Unknown admin paths answer like known ones until signed in, then 404. A
         // catch-all never matches an empty rest, so `/admin/` has its own entry.
         Route {
@@ -679,9 +862,9 @@ fn admin_routes() -> Vec<Route> {
 /// `/p/{slug}/…` on the main host: the canonical redirect (projects; change projects
 /// D5). An empty rest does not match a catch-all, so `/p/{slug}/` has its own entry.
 fn project_routes() -> Vec<Route> {
-    ["/p/{slug}", "/p/{slug}/", "/p/{slug}/{*rest}"]
+    ["/p/{slug}/{*rest}"]
         .into_iter()
-        .zip(["/p/demo", "/p/demo/", "/p/demo/r/12"])
+        .zip(["/p/demo/nothing/here"])
         .map(|(pattern, example)| Route {
             host: HostKind::Main,
             path: RoutePath::Pattern(pattern),
@@ -705,23 +888,50 @@ fn project_routes() -> Vec<Route> {
 struct Public {
     path: &'static str,
     main: &'static str,
+    example: &'static str,
     methods: fn() -> MethodRouter<AppState>,
-    html: bool,
+    /// An HTML page, which the main host redirects to a custom domain.
+    page: bool,
+    cache: CacheClass,
     cors: Cors,
     headerless: Headerless,
     rate: &'static [RateClass],
 }
 
-/// The report form, its "received" page and the JSON API writes (report-submission;
-/// change report-submission D6).
+/// The public project routes: lists and report pages, the report form, and the JSON
+/// API (report-submission; moderation; change report-submission D6, moderation D6).
 fn submission_routes() -> Vec<Route> {
-    use crate::reports::submit;
+    use crate::reports::{pages, submit};
     let routes = [
+        Public {
+            path: "/",
+            main: "/p/{slug}/",
+            example: "/",
+            methods: || get(pages::list_page),
+            page: true,
+            cache: CacheClass::NoCache,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
+        },
+        Public {
+            path: "/r/{number}",
+            main: "/p/{slug}/r/{number}",
+            example: "/r/1",
+            methods: || get(pages::report_page),
+            page: true,
+            cache: CacheClass::NoCache,
+            cors: Cors::None,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
+        },
         Public {
             path: "/new",
             main: "/p/{slug}/new",
+            example: "/new",
             methods: || get(submit::form).post(submit::submit_form),
-            html: true,
+            page: true,
+            cache: CacheClass::NoStore,
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read, RateClass::Submit],
@@ -729,8 +939,10 @@ fn submission_routes() -> Vec<Route> {
         Public {
             path: "/received",
             main: "/p/{slug}/received",
+            example: "/received",
             methods: || get(submit::received),
-            html: true,
+            page: true,
+            cache: CacheClass::NoStore,
             cors: Cors::None,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read],
@@ -738,8 +950,10 @@ fn submission_routes() -> Vec<Route> {
         Public {
             path: "/api/v1/challenge",
             main: "/p/{slug}/api/v1/challenge",
+            example: "/api/v1/challenge?purpose=submit",
             methods: || get(submit::challenge_json),
-            html: false,
+            page: false,
+            cache: CacheClass::NoStore,
             cors: Cors::PublicRead,
             headerless: Headerless::NotExempt,
             rate: &[RateClass::Read],
@@ -747,38 +961,43 @@ fn submission_routes() -> Vec<Route> {
         Public {
             path: "/api/v1/reports",
             main: "/p/{slug}/api/v1/reports",
-            methods: || post(submit::submit_json),
-            html: false,
-            cors: Cors::None,
+            example: "/api/v1/reports",
+            methods: || get(pages::list_json).post(submit::submit_json),
+            page: false,
+            cache: CacheClass::NoCache,
+            cors: Cors::PublicRead,
             headerless: Headerless::Exempt,
-            rate: &[RateClass::Submit],
+            rate: &[RateClass::Read, RateClass::Submit],
+        },
+        Public {
+            path: "/api/v1/reports/{number}",
+            main: "/p/{slug}/api/v1/reports/{number}",
+            example: "/api/v1/reports/1",
+            methods: || get(pages::report_json_route),
+            page: false,
+            cache: CacheClass::NoCache,
+            cors: Cors::PublicRead,
+            headerless: Headerless::NotExempt,
+            rate: &[RateClass::Read],
         },
     ];
     let mut table = Vec::new();
     for route in routes {
-        let example_query = if route.cors == Cors::PublicRead {
-            "?purpose=submit"
-        } else {
-            ""
-        };
+        let main_example = format!("/p/demo{}", route.example);
         for (host, pattern, example) in [
-            (
-                HostKind::Main,
-                route.main,
-                route.main.replace("{slug}", "demo"),
-            ),
-            (HostKind::Project, route.path, route.path.to_owned()),
+            (HostKind::Main, route.main, main_example),
+            (HostKind::Project, route.path, route.example.to_owned()),
         ] {
             // Main-host pages of a project with a custom domain redirect there (D5).
-            let cache = if route.html && host == HostKind::Main {
-                CacheClass::CanonicalRedirect
-            } else {
-                CacheClass::NoStore
+            let cache = match (route.page, host, route.cache) {
+                (true, HostKind::Main, CacheClass::NoCache) => CacheClass::PublicPage,
+                (true, HostKind::Main, _) => CacheClass::CanonicalRedirect,
+                (_, _, cache) => cache,
             };
             table.push(Route {
                 host,
                 path: RoutePath::Pattern(pattern),
-                example: format!("{example}{example_query}"),
+                example,
                 methods: (route.methods)(),
                 access: Access::Public,
                 cache,
@@ -788,7 +1007,7 @@ fn submission_routes() -> Vec<Route> {
                 headerless: route.headerless,
                 cors: route.cors,
                 rate: route.rate,
-                errors: if route.html {
+                errors: if route.page {
                     ErrorFormat::Html
                 } else {
                     ErrorFormat::Json
@@ -796,5 +1015,21 @@ fn submission_routes() -> Vec<Route> {
             });
         }
     }
+    // `/p/{slug}` without the slash: the same list (a catch-all never matches it).
+    table.push(Route {
+        host: HostKind::Main,
+        path: RoutePath::Pattern("/p/{slug}"),
+        example: "/p/demo".to_owned(),
+        methods: get(pages::list_page),
+        access: Access::Public,
+        cache: CacheClass::PublicPage,
+        csp: Csp::Release,
+        body: BodyClass::Default,
+        multipart: Multipart::Rejected,
+        headerless: Headerless::NotExempt,
+        cors: Cors::None,
+        rate: &[RateClass::Read],
+        errors: ErrorFormat::Html,
+    });
     table
 }

@@ -10,8 +10,8 @@ pub fn now_unix() -> i64 {
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX))
 }
 
-/// `unix` as `YYYY-MM-DD HH:MM UTC`, the time format of mail bodies.
-pub fn format_utc_minute(unix: i64) -> String {
+/// `unix` as UTC `(year, month, day, seconds of the day)`.
+fn civil(unix: i64) -> (i64, i64, i64, i64) {
     let days = unix.div_euclid(86_400);
     let seconds = unix.rem_euclid(86_400);
     // Howard Hinnant's days-to-civil algorithm, for the proleptic Gregorian calendar.
@@ -24,11 +24,34 @@ pub fn format_utc_minute(unix: i64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
+    (year, month, day, seconds)
+}
+
+/// `unix` as `YYYY-MM-DD HH:MM UTC`, the time format of mail bodies.
+pub fn format_utc_minute(unix: i64) -> String {
+    let (year, month, day, seconds) = civil(unix);
     format!(
         "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
         seconds / 3600,
         seconds % 3600 / 60
     )
+}
+
+/// `unix` as RFC 3339 UTC, `YYYY-MM-DDTHH:MM:SSZ`, the time format of the API.
+pub fn format_rfc3339(unix: i64) -> String {
+    let (year, month, day, seconds) = civil(unix);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        seconds / 3600,
+        seconds % 3600 / 60,
+        seconds % 60
+    )
+}
+
+/// `unix` as `YYYY-MM-DD`, the date shown on pages.
+pub fn format_date(unix: i64) -> String {
+    let (year, month, day, _) = civil(unix);
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 /// A manual clock's monotonic and wall time, moved together.
@@ -92,6 +115,8 @@ mod tests {
         assert_eq!(format_utc_minute(1_800_000_000), "2027-01-15 08:00 UTC");
         assert_eq!(format_utc_minute(4_107_542_399), "2100-02-28 23:59 UTC");
         assert_eq!(format_utc_minute(-1), "1969-12-31 23:59 UTC");
+        assert_eq!(format_rfc3339(1_800_000_007), "2027-01-15T08:00:07Z");
+        assert_eq!(format_date(951_782_400), "2000-02-29");
     }
 
     #[test]

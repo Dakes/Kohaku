@@ -5,6 +5,7 @@ pub mod account;
 pub mod links;
 pub mod login;
 pub mod projects;
+pub mod reports;
 pub mod reset;
 pub mod users;
 
@@ -51,8 +52,9 @@ struct Home {
     nav: Nav,
     role: &'static str,
     totp_enrolled: bool,
-    /// The projects the user may work on: every project for the admin.
-    projects: Vec<Project>,
+    /// The projects the user may work on (every project for the admin), each with its
+    /// pending, open and in-progress counts.
+    projects: Vec<(Project, (i64, i64, i64))>,
 }
 
 /// `GET /admin`: the signed-in home, listing the projects the user may work on.
@@ -63,9 +65,18 @@ pub async fn home(
     let (id, role) = (user.user_id, user.role);
     let listed = app
         .db
-        .read(move |conn| match role {
-            Role::Admin => crate::projects::list(conn),
-            Role::Maintainer => crate::projects::granted(conn, id),
+        .read(move |conn| {
+            let projects = match role {
+                Role::Admin => crate::projects::list(conn)?,
+                Role::Maintainer => crate::projects::granted(conn, id)?,
+            };
+            projects
+                .into_iter()
+                .map(|project| {
+                    let counts = crate::reports::moderate::counts(conn, project.id)?;
+                    Ok((project, counts))
+                })
+                .collect::<rusqlite::Result<Vec<_>>>()
         })
         .await;
     let projects = match listed {

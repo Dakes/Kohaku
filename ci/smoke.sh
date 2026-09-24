@@ -203,6 +203,45 @@ replayed=$(curl_project --output /dev/null --write-out '%{http_code}' \
 form=$(curl_project --output /dev/null --write-out '%{http_code}' "https://$project_host/new")
 [ "$form" = 200 ] || fail "report form: $form"
 
+# Moderation through Caddy: the admin completes the setup link (two-factor login with
+# the key the page shows), signs in, approves the report, and the project host lists it.
+totp() {
+    python3 - "$1" <<'PY'
+import base64, hashlib, hmac, struct, sys, time
+key = base64.b32decode(sys.argv[1] + "=" * (-len(sys.argv[1]) % 8))
+mac = hmac.new(key, struct.pack(">Q", int(time.time()) // 30), hashlib.sha1).digest()
+offset = mac[19] & 15
+print("%06d" % ((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7fffffff) % 1000000))
+PY
+}
+curl_main --output "$work/setup" "$setup"
+seed=$(grep -o '<code class="secret">[A-Z2-7]*' "$work/setup" | sed 's/.*>//')
+[ -n "$seed" ] || fail "the setup page shows no key"
+admin_password='smoke admin password'
+setup_done=$(curl_main --output /dev/null --write-out '%{http_code}' \
+    --header "Origin: https://$domain" \
+    --data-urlencode "password=$admin_password" --data-urlencode "password_again=$admin_password" \
+    --data-urlencode "code=$(totp "$seed")" "$setup")
+[ "$setup_done" = 200 ] || fail "completing the setup link: $setup_done"
+# A code of a later step than the one setup used.
+sleep $((31 - $(date +%s) % 30))
+login=$(curl_main --output /dev/null --write-out '%{http_code}' --cookie-jar "$work/cookies" \
+    --header "Origin: https://$domain" --data-urlencode "email=owner@smoke.test" \
+    --data-urlencode "password=$admin_password" --data-urlencode "code=$(totp "$seed")" \
+    "https://$domain/admin/login")
+[ "$login" = 303 ] || fail "admin sign-in: $login"
+csrf=$(curl_main --cookie "$work/cookies" "https://$domain/admin/p/demo?status=pending" \
+    | grep -o 'name="csrf" value="[^"]*' | head -n 1 | sed 's/.*value="//')
+[ -n "$csrf" ] || fail "no CSRF token on the moderation page"
+approved=$(curl_main --output /dev/null --write-out '%{http_code}' --cookie "$work/cookies" \
+    --header "Origin: https://$domain" --data-urlencode "csrf=$csrf" \
+    "https://$domain/admin/p/demo/r/1/approve")
+[ "$approved" = 303 ] || fail "approving the report: $approved"
+curl_project --fail "https://$project_host/api/v1/reports" | grep -q '"title":"Smoke report"' \
+    || fail "the approved report is not listed on the project host"
+curl_project --fail "https://$project_host/" | grep -q 'Smoke report' \
+    || fail "the project page does not list the approved report"
+
 # Forged X-Forwarded-For through Caddy: every request still counts against the client's
 # own read budget (300 per minute), so a burst of 400 ends in 429s.
 : > "$work/burst.conf"

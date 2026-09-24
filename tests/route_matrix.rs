@@ -30,6 +30,22 @@ async fn harness() -> Harness {
             vec![],
         )
         .await;
+    // Report 1, public, with note 1: every report route's example names them.
+    harness
+        .exec(
+            "INSERT INTO reports (project_id, number, kind, title, body, status,
+                 status_changed_at, created_at, updated_at)
+             VALUES (1, 1, 'bug', 'A bug', 'Steps', 'open', 1, 1, 1)",
+            vec![],
+        )
+        .await;
+    harness
+        .exec(
+            "INSERT INTO report_notes (report_id, body, created_at, updated_at)
+             VALUES (1, 'A note', 1, 1)",
+            vec![],
+        )
+        .await;
     harness.app.host_map.replace(
         HostMap::new(&harness.app.base_url)
             .with_project(PROJECT_HOST, ProjectId(1))
@@ -70,6 +86,8 @@ fn expected_cache(class: CacheClass, status: StatusCode, method: &str) -> &'stat
         CacheClass::StaticAsset => "no-cache",
         CacheClass::CanonicalRedirect if status == StatusCode::PERMANENT_REDIRECT => "max-age=3600",
         CacheClass::CanonicalRedirect => "no-store",
+        CacheClass::PublicPage if status == StatusCode::PERMANENT_REDIRECT => "max-age=3600",
+        CacheClass::PublicPage => "no-cache",
     }
 }
 
@@ -143,7 +161,8 @@ async fn route_table_matches_its_declarations() {
             Access::Project(_) => {
                 assert_eq!(route.host, HostKind::Main, "{label}");
                 assert!(
-                    matches!(route.path, RoutePath::Pattern(p) if p.starts_with("/admin/p/{slug}/")),
+                    matches!(route.path, RoutePath::Pattern(p)
+                        if p == "/admin/p/{slug}" || p.starts_with("/admin/p/{slug}/")),
                     "{label}"
                 );
             }

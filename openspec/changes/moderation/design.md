@@ -49,6 +49,18 @@ public feature request") is one `EXISTS` on the view per page.
 **D7. Spam purge.** A retention step deletes `status = 'spam' AND status_changed_at <= now -
 30 days` (cascades take notes, screenshots and outbox rows).
 
+**D8. Deviations found while implementing.**
+
+1. **Sanitized HTML is a type.** Templates print only `markdown::Html` unescaped, which only
+   the Markdown pipeline makes; the source scan allows `|safe` on `…html` fields and
+   checks their type.
+2. **Main-host pages redirect with their own cache class.** `PublicPage`: `max-age=3600`
+   on the 308 to the custom domain, `no-cache` otherwise, as http-security wants pages.
+3. **The source scan covers the submission handlers too**: neither `pages.rs` nor
+   `submit.rs` names a report table; the pending counts moved into `reports`.
+4. **Status changes go through one route** (`…/status` with `to`), approve and reject
+   through their own; `to=unhide` unhides.
+
 ## Risks / Trade-offs
 
 - [Hard delete cannot be undone] → Admin only, confirmation, audited; backups.

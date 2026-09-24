@@ -246,6 +246,22 @@ pub fn render(source: &str, links: Links) -> Result<String, Refused> {
     Ok(sanitizer().clean(&html.0).to_string())
 }
 
+/// Sanitized HTML from [`render_html`]: the only value templates may print unescaped,
+/// which `tests/source_scan.rs` enforces. Only this module makes one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Html(String);
+
+impl std::fmt::Display for Html {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// [`render`], typed for templates.
+pub fn render_html(source: &str, links: Links) -> Result<Html, Refused> {
+    render(source, links).map(Html)
+}
+
 /// Checks `source` as a submission does, rendering it once.
 pub fn check(source: &str) -> Result<(), Refused> {
     render(source, Links::Live).map(drop)

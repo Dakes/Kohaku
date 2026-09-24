@@ -1,0 +1,91 @@
+{% extends "admin_base.html" %}
+{% block title %}#{{ number }} {{ title }}{% endblock %}
+{% block admin %}
+<p><a href="/admin/p/{{ slug }}?status={{ status }}">{{ name }}: {{ status_label }}</a></p>
+<h1>#{{ number }} {{ title }}</h1>
+<p><span class="kind kind-{{ kind }}">{{ kind_label }}</span> <span class="status">{{ status_label }}</span> · reported {{ created }}{% if pending %} · {{ from_source }} pending from this network{% endif %}</p>
+{%- if let Some(reason) = close_reason %}
+<p class="notice">Closed: {{ reason }}</p>
+{%- endif %}
+{%- if let Some(error) = error %}
+<p class="error" role="alert">{{ error }}</p>
+{%- endif %}
+{%- if pending %}
+<p class="notice">Pending: links are shown as text until the report is approved.</p>
+{%- endif %}
+<div class="markdown">{{ body_html|safe }}</div>
+
+<h2>Status</h2>
+<div class="actions">
+{%- for action in actions %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/{{ action.path }}" class="inline">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+{%- if let Some(to) = action.to %}<input type="hidden" name="to" value="{{ to }}">{% endif %}
+<button type="submit">{{ action.label }}</button>
+</form>
+{%- endfor %}
+</div>
+{%- if can_close %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/status" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<input type="hidden" name="to" value="closed">
+<label for="reason">Close with a public reason (won't fix, duplicate of #…)</label>
+<input id="reason" name="reason" required maxlength="200" autocomplete="off">
+<button type="submit">Close</button>
+</form>
+{%- endif %}
+{%- if pending && from_source > 1 %}
+<p><a href="/admin/p/{{ slug }}/bulk?action=source&amp;n={{ number }}">Reject all {{ from_source }} pending from this network as spam…</a></p>
+{%- endif %}
+
+<h2>Notes</h2>
+{%- for note in notes %}
+<section class="note">
+<div class="markdown">{{ note.html|safe }}</div>
+<details><summary>Edit or delete</summary>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes/{{ note.id }}/edit" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<textarea name="body" rows="4" required>
+{{ note.body }}</textarea>
+<button type="submit">Save the note</button>
+</form>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes/{{ note.id }}/delete" class="inline">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<button type="submit" class="danger">Delete the note</button>
+</form>
+</details>
+</section>
+{%- endfor %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<label for="note">New public note (Markdown)</label>
+<textarea id="note" name="body" rows="4" required></textarea>
+<button type="submit">Add the note</button>
+</form>
+
+<h2>Edit</h2>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/edit" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<label for="title">Title</label>
+<input id="title" name="title" value="{{ title }}" required maxlength="200">
+<label for="body">Description (Markdown)</label>
+<textarea id="body" name="body" rows="10">
+{{ body }}</textarea>
+<button type="submit">Save</button>
+</form>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/kind" class="inline">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<input type="hidden" name="kind" value="{% if kind == "bug" %}feature{% else %}bug{% endif %}">
+<button type="submit">{% if kind == "bug" %}Make it a feature request{% else %}Make it a bug report{% endif %}</button>
+</form>
+{%- if nav.admin %}
+
+<h2>Delete</h2>
+<p>Deleting removes the report, its notes and everything else stored for it. Its number is never used again.</p>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/delete" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<label><input type="checkbox" name="confirm" value="yes" required> Delete #{{ number }} for good</label>
+<button type="submit" class="danger">Delete the report</button>
+</form>
+{%- endif %}
+{% endblock %}

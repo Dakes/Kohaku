@@ -346,7 +346,6 @@ async fn project_host_serves_no_other_project_or_admin_area() {
         "/admin/projects",
         "/admin/p/a/settings",
         "/admin/reset",
-        "/",
     ] {
         let response = harness.get(PROJECT_HOST, path).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
@@ -367,15 +366,20 @@ async fn main_host_serves_projects_only_through_the_redirect() {
     let harness = Harness::new();
     with_project(&harness).await;
     let reference = body_text(harness.get(MAIN_HOST, "/does-not-exist").await).await;
-    // Project b has no host: its paths answer like any unmatched path.
-    for path in [
-        "/p/b",
-        "/p/b/",
-        "/p/b/r/1",
-        "/p/nothing",
-        "/p/a/api/v1/unknown",
-        "/p/",
-    ] {
+    // Project b has no host: its public pages are served here (moderation); every other
+    // path answers like any unmatched path.
+    for path in ["/p/b", "/p/b/"] {
+        let response = harness.get(MAIN_HOST, path).await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(header_values(&response, "cache-control"), ["no-cache"]);
+    }
+    // No such report or project: the page routes' 404, same body.
+    for path in ["/p/b/r/1", "/p/nothing", "/p/nothing/"] {
+        let response = harness.get(MAIN_HOST, path).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(body_text(response).await, reference, "{path}");
+    }
+    for path in ["/p/b/unknown", "/p/a/api/v1/unknown", "/p/"] {
         let response = harness.get(MAIN_HOST, path).await;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
         assert_eq!(

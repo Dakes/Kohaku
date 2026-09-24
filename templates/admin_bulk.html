@@ -1,0 +1,19 @@
+{% extends "admin_base.html" %}
+{% block title %}Reject as spam{% endblock %}
+{% block admin %}
+<h1>Reject as spam</h1>
+<p>{{ description }}: <strong>{{ count }}</strong> pending report{% if count != 1 %}s{% endif %}.
+{%- if count > max %} This rejects the first {{ max }}; repeat for the rest.{% endif %}</p>
+<p>Spam stays private and is deleted after 30 days.</p>
+{%- if count > 0 %}
+<form method="post" action="/admin/p/{{ slug }}/bulk" class="stacked">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<input type="hidden" name="action" value="{{ action }}">
+{%- for n in numbers %}
+<input type="hidden" name="n" value="{{ n }}">
+{%- endfor %}
+<button type="submit" class="danger">Reject {% if count > max %}{{ max }}{% else %}{{ count }}{% endif %} as spam</button>
+</form>
+{%- endif %}
+<p><a href="/admin/p/{{ slug }}?status=pending">Back</a></p>
+{% endblock %}

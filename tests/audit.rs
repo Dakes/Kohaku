@@ -270,6 +270,8 @@ fn target_table(target: Target) -> Option<&'static str> {
         Target::User(_) => Some("users"),
         Target::Project(_) => Some("projects"),
         Target::Invite(_) => Some("tokens"),
+        Target::Report(_) => Some("reports"),
+        Target::Note(_) => Some("report_notes"),
     }
 }
 
@@ -293,6 +295,8 @@ fn audited_kinds_live_in_autoincrement_tables() {
         target_table(Target::User(1)),
         target_table(Target::Project(1)),
         target_table(Target::Invite(1)),
+        target_table(Target::Report(1)),
+        target_table(Target::Note(1)),
         actor_table(Actor::Cli),
         actor_table(user),
     ]

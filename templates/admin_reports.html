@@ -1,0 +1,36 @@
+{% extends "admin_base.html" %}
+{% block title %}{{ name }}{% endblock %}
+{% block admin %}
+<h1>{{ name }}</h1>
+<p><a href="{{ public_url }}">Public page</a>{% if nav.admin %} · <a href="/admin/p/{{ slug }}/settings">Settings</a>{% endif %}</p>
+<nav class="tabs">
+{%- for tab in tabs %}
+{%- if tab.current %}
+<strong>{{ tab.label }} ({{ tab.count }})</strong>
+{%- else %}
+<a href="/admin/p/{{ slug }}?status={{ tab.status }}">{{ tab.label }} ({{ tab.count }})</a>
+{%- endif %}
+{%- endfor %}
+</nav>
+{%- if rows.is_empty() %}
+<p>No reports here.</p>
+{%- else %}
+{%- if pending %}
+<form method="get" action="/admin/p/{{ slug }}/bulk">
+<input type="hidden" name="action" value="selected">
+{%- endif %}
+<ul class="reports">
+{%- for row in rows %}
+<li>{% if pending %}<input type="checkbox" name="n" value="{{ row.number }}" aria-label="Select #{{ row.number }}"> {% endif %}<a href="/admin/p/{{ slug }}/r/{{ row.number }}">#{{ row.number }} {{ row.title }}</a> <span class="kind kind-{{ row.kind }}">{{ row.kind_label }}</span> <span class="notice">{{ row.date }}</span></li>
+{%- endfor %}
+</ul>
+{%- if pending %}
+<button type="submit">Reject the selected as spam…</button>
+</form>
+<p><a href="/admin/p/{{ slug }}/bulk?action=all">Reject all pending as spam…</a></p>
+{%- endif %}
+{%- if let Some(older) = older %}
+<p><a href="/admin/p/{{ slug }}?status={{ status }}&amp;before={{ older }}">Older</a></p>
+{%- endif %}
+{%- endif %}
+{% endblock %}

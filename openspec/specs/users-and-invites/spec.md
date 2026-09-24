@@ -125,7 +125,8 @@ maintainers without TOTP in the same transaction.
 `kohaku admin rekey`, run with the server stopped, SHALL hold the instance lock, skip the
 keycheck and, in one transaction with a new `KOHAKU_SECRET`: remove every account's TOTP
 enrollment and recovery codes, end every session, clear every other stored value derived from
-the old secret (none in this change; later capabilities name theirs), store the new keycheck
+the old secret (the source keys of pending reports, report-submission; later capabilities
+name theirs), store the new keycheck
 and create a setup link for every account that had TOTP enrolled. It SHALL print one line per
 such account, the account's address, a tab and its link, to stdout.
 

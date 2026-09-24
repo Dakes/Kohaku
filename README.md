@@ -311,6 +311,28 @@ the queue shrinks. Kohaku stores no email or IP address with a report.
 
 Apps can file reports through the JSON API; see [docs/api.md](docs/api.md).
 
+## Moderation
+
+Maintainers see the projects granted to them on `/admin`, with their pending, open and
+in-progress counts. A project's page lists its reports by status, pending first. A pending
+report shows its links as plain text, and how many pending reports came from the same
+network (never the network itself).
+
+- **Approve** makes a report public; **Reject as spam** keeps it private and deletes it
+  after 30 days. Spam floods go away in bulk: the selected reports, every pending report
+  from one report's network, or every pending report, after a page that states the count.
+- Public reports move between **Open**, **In progress**, **Fixed** and **Closed** (with a
+  public reason, such as "duplicate of #12"), and can be reopened. **Hide** takes any
+  report out of public view; hidden reports are never deleted automatically.
+- Maintainers can fix up the title and description, turn a bug report into a feature
+  request and back (where the project takes feature requests), and add public notes. The
+  audit log records who did what; the public sees notes without an author.
+- Only the admin deletes a report for good. Its number is never used again.
+
+The public sees the approved reports at `https://<main domain>/p/<slug>/` (or the
+project's own domain) in tabs Open, In progress, Closed and Fixed — "Fixed / Implemented"
+where the project takes feature requests, which then show a Bug or Feature label.
+
 ## Configuration
 
 Kohaku reads its settings only from environment variables (with Compose: `.env`). There

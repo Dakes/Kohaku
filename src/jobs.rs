@@ -144,6 +144,12 @@ pub async fn retention(
     if let Err(failure) = audit {
         step_failed("audit_log", failure);
     }
+    let spam = db
+        .write(move |tx| crate::reports::moderate::purge_spam(tx, now).map_err(DbFailure::from))
+        .await;
+    if let Err(failure) = spam {
+        step_failed("spam", failure);
+    }
     let sign_in = db
         .write(move |tx| {
             tx.execute(
