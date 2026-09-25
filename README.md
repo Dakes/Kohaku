@@ -359,6 +359,11 @@ The public sees the approved reports at `https://<main domain>/p/<slug>/` (or th
 project's own domain) in tabs Open, In progress, Closed and Fixed — "Fixed / Implemented"
 where the project takes feature requests, which then show a Bug or Feature label.
 
+**Audit log:** the admin reads every recorded change (by the admin, maintainers and the
+command line) under **Audit log** in the admin area (`/admin/audit`), newest first, and can
+filter it by action and by target. Entries hold ids only and are kept for a year; accounts
+and projects they name are shown as they are now, or as no longer existing.
+
 ## Reporter email
 
 A project can ask reporters for an email address (**Reporters must verify an email

@@ -2,6 +2,7 @@
 //! password reset (admin-auth; change admin-auth D3, D12).
 
 pub mod account;
+pub mod audit_log;
 pub mod links;
 pub mod login;
 pub mod projects;

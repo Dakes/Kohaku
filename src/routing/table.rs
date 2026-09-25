@@ -265,7 +265,7 @@ const EXAMPLE_INVITE: &str = "/admin/invite/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 
 /// The admin area (admin-auth; change admin-auth D3): main host only, `no-store`.
 fn admin_routes() -> Vec<Route> {
-    use crate::admin::{account, links, login, projects, reports, reset, users};
+    use crate::admin::{account, audit_log, links, login, projects, reports, reset, users};
     vec![
         Route {
             host: HostKind::Main,
@@ -535,6 +535,21 @@ fn admin_routes() -> Vec<Route> {
             headerless: Headerless::NotExempt,
             cors: Cors::None,
             rate: &[RateClass::Read, RateClass::Login],
+            errors: ErrorFormat::Html,
+        },
+        Route {
+            host: HostKind::Main,
+            path: RoutePath::Pattern("/admin/audit"),
+            example: "/admin/audit".to_owned(),
+            methods: get(audit_log::list),
+            access: Access::Admin,
+            cache: CacheClass::NoStore,
+            csp: Csp::Release,
+            body: BodyClass::Default,
+            multipart: Multipart::Rejected,
+            headerless: Headerless::NotExempt,
+            cors: Cors::None,
+            rate: &[RateClass::Read],
             errors: ErrorFormat::Html,
         },
         Route {
