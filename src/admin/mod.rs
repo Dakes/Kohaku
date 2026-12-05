@@ -23,21 +23,108 @@ use crate::projects::Project;
 use crate::routing::AppState;
 use crate::screenshots::store as screenshots;
 
-/// What `admin_base.html` shows of the signed-in account.
+/// The part of the admin area a page belongs to: its top-bar link is marked current.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    Dashboard,
+    /// A project's reports and settings.
+    Project,
+    Projects,
+    Users,
+    Audit,
+    Account,
+}
+
+/// A project in the top bar's switcher.
+pub struct NavProject {
+    pub slug: String,
+    pub name: String,
+    pub theme: crate::projects::Theme,
+}
+
+/// What `admin_base.html` shows of the signed-in account (web-ui: Page shell and
+/// navigation).
 pub struct Nav {
     pub email: String,
     pub csrf: String,
     /// Shows the project administration links.
     pub admin: bool,
+    pub role: &'static str,
+    pub section: Section,
+    /// The projects the user may open, by slug.
+    pub projects: Vec<NavProject>,
+    /// The slug of the project the page belongs to.
+    pub project: Option<String>,
 }
 
 impl Nav {
-    pub fn of(user: &SessionUser) -> Nav {
+    /// The top bar of a page in `section`, reading the projects the user may open.
+    pub async fn load(
+        app: &AppState,
+        user: &SessionUser,
+        section: Section,
+        project: Option<&str>,
+    ) -> Result<Nav, Box<Response>> {
+        let (id, role) = (user.user_id, user.role);
+        let projects: Vec<Project> = app
+            .db
+            .read(move |conn| match role {
+                Role::Admin => crate::projects::list(conn),
+                Role::Maintainer => crate::projects::granted(conn, id),
+            })
+            .await
+            .map_err(|error| Box::new(server_error(&error.into())))?;
+        Ok(Nav::of(user, section, project, &projects))
+    }
+
+    /// The top bar from a list of the projects the user may open, already read.
+    pub fn of(
+        user: &SessionUser,
+        section: Section,
+        project: Option<&str>,
+        projects: &[Project],
+    ) -> Nav {
         Nav {
             email: user.email.clone(),
             csrf: user.csrf_field(),
             admin: user.role == Role::Admin,
+            role: user.role.as_str(),
+            section,
+            projects: projects
+                .iter()
+                .map(|p| NavProject {
+                    slug: p.slug.clone(),
+                    name: p.settings.name.clone(),
+                    theme: p.settings.theme,
+                })
+                .collect(),
+            project: project.map(str::to_owned),
         }
+    }
+
+    /// The first letter of the address, for the account button.
+    pub fn initial(&self) -> char {
+        self.email
+            .chars()
+            .next()
+            .unwrap_or('?')
+            .to_ascii_uppercase()
+    }
+
+    fn current(&self) -> Option<&NavProject> {
+        let slug = self.project.as_deref()?;
+        self.projects.iter().find(|p| p.slug == slug)
+    }
+
+    /// The name of the page's project, for the switcher's button.
+    pub fn project_name(&self) -> Option<&str> {
+        self.current().map(|p| p.name.as_str())
+    }
+
+    /// The page's theme: its project's, else the default (web-ui: Project themes).
+    pub fn theme(&self) -> &'static str {
+        self.current()
+            .map_or(crate::pages::DEFAULT_THEME, |p| p.theme.as_str())
     }
 }
 
@@ -102,9 +189,11 @@ pub async fn home(
         Ok(listed) => listed,
         Err(error) => return server_error(&error.into()),
     };
+    let listed: Vec<Project> = projects.iter().map(|(p, _)| p.clone()).collect();
+    let nav = Nav::of(&user, Section::Dashboard, None, &listed);
     html(&Home {
-        chrome: Chrome::new(),
-        nav: Nav::of(&user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
         role: user.role.as_str(),
         totp_enrolled: user.totp_enrolled,
         projects,

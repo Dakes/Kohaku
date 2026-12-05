@@ -1,39 +1,59 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}{{ name }}{% endblock %}
+{% block header %}{% include "public_header.html" %}{% endblock %}
 {% block content %}
+<div class="page-head">
+<div>
 <h1>{{ name }}</h1>
-<p><a href="{{ base }}/new">{% if features %}Report a bug or request a feature{% else %}Report a bug{% endif %}</a></p>
-<nav class="tabs">
+<p class="lead">{% if header.features %}Bugs and feature requests{% else %}Bug reports{% endif %}, public once the maintainers have reviewed them.</p>
+</div>
+</div>
+<div class="toolbar">
+<nav class="tabs" aria-label="View">
+<a class="tab" href="{{ base }}/{% if let Some(kind) = kind %}?kind={{ kind }}{% endif %}">{% include "icons/columns.svg" %}Board</a>
+<a class="tab" href="{{ base }}/?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}" aria-current="page">{% include "icons/list.svg" %}List</a>
+</nav>
+<nav class="tabs" aria-label="Status">
 {%- for tab in tabs %}
-{%- if tab.current %}
-<strong>{{ tab.label }}</strong>
-{%- else %}
-<a href="{{ base }}/?status={{ tab.status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">{{ tab.label }}</a>
-{%- endif %}
+<a class="tab" href="{{ base }}/?status={{ tab.status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }}</a>
 {%- endfor %}
 </nav>
-{%- if sorts %}
-<p class="notice">Order:
-{%- if wanted %} <a href="{{ base }}/?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">newest</a>, <strong>most wanted</strong>{% else %} <strong>newest</strong>, <a href="{{ base }}/?status={{ status }}&amp;sort=wanted{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">most wanted</a>{% endif %}
-</p>
-{%- endif %}
+<div class="button-row">
 {%- if kinds %}
-<p class="notice">Show:
-{%- if kind.is_none() %} <strong>all</strong>{% else %} <a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}">all</a>{% endif %},
-{%- if kind == Some("bug") %} <strong>bugs</strong>{% else %} <a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}&amp;kind=bug">bugs</a>{% endif %},
-{%- if kind == Some("feature") %} <strong>feature requests</strong>{% else %} <a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}&amp;kind=feature">feature requests</a>{% endif %}
-</p>
+<div class="chips" role="group" aria-label="Type">
+<a class="chip" href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}"{% if kind.is_none() %} aria-current="page"{% endif %}>All</a>
+<a class="chip" href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}&amp;kind=bug"{% if kind == Some("bug") %} aria-current="page"{% endif %}>{% include "icons/bug.svg" %}Bugs</a>
+<a class="chip" href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}&amp;kind=feature"{% if kind == Some("feature") %} aria-current="page"{% endif %}>{% include "icons/lightbulb.svg" %}Feature requests</a>
+</div>
 {%- endif %}
+{%- if sorts %}
+<div class="chips" role="group" aria-label="Order">
+<span class="label">Order</span>
+<a class="chip" href="{{ base }}/?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}"{% if !wanted %} aria-current="page"{% endif %}>Newest</a>
+<a class="chip" href="{{ base }}/?status={{ status }}&amp;sort=wanted{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}"{% if wanted %} aria-current="page"{% endif %}>{% include "icons/thumbs-up.svg" %}Most wanted</a>
+</div>
+{%- endif %}
+</div>
+</div>
 {%- if rows.is_empty() %}
-<p>Nothing here yet.</p>
+<div class="empty">{% include "icons/inbox.svg" %}<p>Nothing here yet.</p></div>
 {%- else %}
-<ul class="reports">
+<ul class="rows">
 {%- for row in rows %}
-<li><a href="{{ base }}/r/{{ row.number }}">#{{ row.number }} {{ row.title }}</a>{% if kinds %} <span class="kind kind-{{ row.kind }}">{{ row.kind_label }}</span>{% endif %} <span class="status">{{ row.status_label }}</span>{% if let Some(count) = row.plus_ones %} <span class="plus-ones">+{{ count }}</span>{% endif %}</li>
+<li class="row">
+<div class="row-main">
+<a class="row-title" href="{{ base }}/r/{{ row.number }}"><span class="num">#{{ row.number }}</span> {{ row.title }}</a>
+<div class="meta">{% call m::status(row.status, row.status_label) %}{% endcall %}{% if kinds %}{% call m::kind(row.kind, row.kind_label) %}{% endcall %}{% endif %}<span>reported {{ row.date }}</span></div>
+</div>
+{%- if let Some(count) = row.plus_ones %}
+<div class="row-side"><span class="plus-ones" title="{{ count }} people are affected">{% include "icons/thumbs-up.svg" %}+{{ count }}</span></div>
+{%- endif %}
+</li>
 {%- endfor %}
 </ul>
 {%- endif %}
 {%- if let Some(next) = next %}
-<p><a href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}&amp;cursor={{ next }}">{% if wanted %}More{% else %}Older{% endif %}</a></p>
+<div class="pager"><a class="btn" href="{{ base }}/?status={{ status }}{% if wanted %}&amp;sort=wanted{% endif %}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}&amp;cursor={{ next }}">{% if wanted %}More{% else %}Older{% endif %}</a></div>
 {%- endif %}
 {% endblock %}

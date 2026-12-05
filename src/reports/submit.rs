@@ -30,6 +30,37 @@ pub(crate) struct Public {
     pub(crate) base: String,
 }
 
+/// The top bar of a project's public pages (web-ui: Page shell and navigation).
+pub(crate) struct ProjectHeader {
+    pub(crate) name: String,
+    /// The project's home: its report list.
+    pub(crate) home: String,
+    /// The report form.
+    pub(crate) new: String,
+    pub(crate) features: bool,
+    /// The matching admin page, only on the main host: from a custom domain the click is
+    /// cross-site, so the `SameSite=Strict` session would not come along.
+    pub(crate) manage: Option<String>,
+}
+
+impl Public {
+    /// The header of a page about the whole project, or about report `number`.
+    pub(crate) fn header(&self, number: Option<i64>) -> ProjectHeader {
+        let slug = &self.project.slug;
+        let on_main_host = !self.base.is_empty();
+        ProjectHeader {
+            name: self.project.settings.name.clone(),
+            home: format!("{}/", self.base),
+            new: format!("{}/new", self.base),
+            features: self.project.settings.features_enabled,
+            manage: on_main_host.then(|| match number {
+                Some(number) => format!("/admin/p/{slug}/r/{number}"),
+                None => format!("/admin/p/{slug}"),
+            }),
+        }
+    }
+}
+
 /// The project of a public request: from the path's slug on the main host, from the
 /// host map's entry on a project host. `None` answers 404, like any unknown path.
 pub(crate) async fn resolve(
@@ -126,10 +157,12 @@ pub(crate) fn redirect(app: &AppState, public: &Public, uri: Uri) -> Option<Resp
 #[template(path = "report_new.html")]
 struct FormPage<'a> {
     chrome: Chrome,
+    header: ProjectHeader,
     project: &'a Settings,
     base: &'a str,
     closed: bool,
     error: Option<&'static str>,
+    error_field: Option<&'static str>,
     challenge: String,
     difficulty: u8,
     submit_script: &'static str,
@@ -149,6 +182,7 @@ struct FormPage<'a> {
 #[template(path = "report_received.html")]
 struct ReceivedPage<'a> {
     chrome: Chrome,
+    header: ProjectHeader,
     name: &'a str,
     base: &'a str,
 }
@@ -186,6 +220,8 @@ pub(crate) async fn uploads(app: &AppState, project: &Project) -> Result<Uploads
 pub(crate) struct Shown<'a> {
     pub(crate) status: StatusCode,
     pub(crate) error: Option<&'static str>,
+    /// The form field the error is about, marked for assistive technology.
+    pub(crate) error_field: Option<&'static str>,
     pub(crate) closed: bool,
     pub(crate) title: &'a str,
     pub(crate) body: &'a str,
@@ -200,6 +236,7 @@ impl Shown<'_> {
         Shown {
             status: StatusCode::OK,
             error: None,
+            error_field: None,
             closed: false,
             title: "",
             body: "",
@@ -219,11 +256,13 @@ pub(crate) fn form_page(app: &AppState, public: &Public, shown: Shown<'_>) -> Re
         crate::verify::read_token(&app.verify, token, public.project.id, app.clock.unix())
     });
     let mut response = html(&FormPage {
-        chrome: Chrome::new(),
+        chrome: Chrome::themed(public.project.settings.theme.as_str()),
+        header: public.header(None),
         project: &public.project.settings,
         base: &public.base,
         closed: shown.closed,
         error: shown.error,
+        error_field: shown.error_field,
         challenge,
         difficulty: PowPurpose::Submit.difficulty(),
         submit_script: crate::assets::path("submit.js"),
@@ -299,7 +338,8 @@ pub async fn received(
         return response;
     }
     html(&ReceivedPage {
-        chrome: Chrome::new(),
+        chrome: Chrome::themed(public.project.settings.theme.as_str()),
+        header: public.header(None),
         name: &public.project.settings.name,
         base: &public.base,
     })
@@ -640,10 +680,11 @@ pub async fn submit_form(
         Parsed::Refused(response) => return response,
         Parsed::Form(received) => *received,
     };
-    let again = |status: StatusCode, error: &'static str| {
+    let again = |status: StatusCode, error: &'static str, field: Option<&'static str>| {
         let shown = Shown {
             status,
             error: Some(error),
+            error_field: field,
             closed: false,
             title: &sent.title,
             body: &sent.body,
@@ -654,7 +695,11 @@ pub async fn submit_form(
         form_page(&app, &public, shown)
     };
     if let Some(message) = refusal {
-        return again(StatusCode::UNPROCESSABLE_ENTITY, message);
+        return again(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            message,
+            Some("screenshot"),
+        );
     }
     let checked = match checked {
         Some(checked) => checked,
@@ -675,7 +720,8 @@ pub async fn submit_form(
                 match crate::screenshots::process(permit, file).await {
                     Ok(image) => images.push(image),
                     Err(refused) => {
-                        return again(StatusCode::UNPROCESSABLE_ENTITY, refused.message());
+                        let field = Some("screenshot");
+                        return again(StatusCode::UNPROCESSABLE_ENTITY, refused.message(), field);
                     }
                 }
             }
@@ -684,10 +730,16 @@ pub async fn submit_form(
     };
     match outcome {
         Outcome::Created => see_other(&received_path),
-        Outcome::PowInvalid => again(StatusCode::BAD_REQUEST, POW_INVALID),
-        Outcome::PowFull | Outcome::Busy => again(StatusCode::SERVICE_UNAVAILABLE, BUSY),
-        Outcome::Invalid(problem) => again(StatusCode::UNPROCESSABLE_ENTITY, problem.message),
-        Outcome::Capped(Cap::Source) => again(StatusCode::TOO_MANY_REQUESTS, TOO_MANY_PENDING),
+        Outcome::PowInvalid => again(StatusCode::BAD_REQUEST, POW_INVALID, None),
+        Outcome::PowFull | Outcome::Busy => again(StatusCode::SERVICE_UNAVAILABLE, BUSY, None),
+        Outcome::Invalid(problem) => again(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            problem.message,
+            Some(problem.field.name()),
+        ),
+        Outcome::Capped(Cap::Source) => {
+            again(StatusCode::TOO_MANY_REQUESTS, TOO_MANY_PENDING, None)
+        }
         Outcome::Capped(Cap::Project) => {
             let shown = Shown {
                 status: StatusCode::SERVICE_UNAVAILABLE,

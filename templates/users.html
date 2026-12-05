@@ -1,58 +1,71 @@
 {% extends "admin_base.html" %}
 {% block title %}Users{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li aria-current="page">Users</li></ol></nav>
+<div class="page-head">
+<div>
 <h1>Users</h1>
-<table class="list">
+<p class="lead">The admin and the maintainers, with the projects they work on.</p>
+</div>
+</div>
+<div class="split">
+<div class="stack">
+<div class="table-wrap">
+<table class="table">
 <thead><tr><th>Email</th><th>Role</th><th>Two-factor</th><th>State</th><th>Projects</th></tr></thead>
 <tbody>
 {%- for account in accounts %}
-<tr><td><a href="/admin/users/{{ account.id }}">{{ account.email }}</a></td><td>{{ account.role }}</td><td>{% if account.totp_enrolled %}on{% else %}off{% endif %}</td><td>{{ account.state() }}</td><td>{% if account.role == "admin" %}all{% else %}{{ account.projects.join(", ") }}{% endif %}</td></tr>
+<tr><td><a href="/admin/users/{{ account.id }}">{{ account.email }}</a></td><td>{{ account.role }}</td><td>{% if account.totp_enrolled %}<span class="badge status-open">on</span>{% else %}<span class="badge">off</span>{% endif %}</td><td>{{ account.state() }}</td><td>{% if account.role == "admin" %}all{% else %}{{ account.projects.join(", ") }}{% endif %}</td></tr>
 {%- endfor %}
 </tbody>
 </table>
-
+</div>
+<h2 class="section-title">Pending invitations</h2>
+{%- if invites.is_empty() %}
+<p class="help">None.</p>
+{%- else %}
+<div class="table-wrap">
+<table class="table">
+<thead><tr><th>Email</th><th>Expires</th><th>Projects</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+<tbody>
+{%- for invite in invites %}
+<tr><td>{{ invite.email }}</td><td class="nowrap">{{ invite.expires }}</td><td>{{ invite.projects.join(", ") }}</td><td class="nowrap"><form method="post" action="/admin/users/invites/{{ invite.id }}/revoke" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button type="submit" class="btn btn-sm btn-danger">Revoke</button></form></td></tr>
+{%- endfor %}
+</tbody>
+</table>
+</div>
+{%- endif %}
+<h2 class="section-title">Two-factor login for maintainers</h2>
+<form method="post" action="/admin/users/require-2fa" class="card form">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<label class="switch"><span class="switch-text">Maintainers must use two-factor login<small>Turning this on signs out every maintainer without two-factor login; they sign in again only after you reset their 2FA and they complete the setup link.</small></span><input type="checkbox" role="switch" name="require"{% if require_2fa %} checked{% endif %}></label>
+<div class="button-row"><button type="submit" class="btn btn-primary">Save</button></div>
+</form>
+</div>
+<aside>
+<form method="post" action="/admin/users/invite" class="card form">
 <h2>Invite a maintainer</h2>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<form method="post" action="/admin/users/invite" class="stacked">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<div class="field">
 <label for="email">Email address</label>
 <input id="email" name="email" type="email" value="{{ email }}" required maxlength="254" autocomplete="off" spellcheck="false">
+</div>
 {%- if projects.is_empty() %}
-<p class="notice">No projects yet: the maintainer gets access once you grant some on their page.</p>
+<p class="help">No projects yet: the maintainer gets access once you grant some on their page.</p>
 {%- else %}
 <fieldset>
 <legend>Projects they may work on</legend>
 {%- for project in projects %}
-<label><input type="checkbox" name="project" value="{{ project.id }}"{% if project.checked %} checked{% endif %}> {{ project.name }} ({{ project.slug }})</label>
+<label class="check"><input type="checkbox" name="project" value="{{ project.id }}"{% if project.checked %} checked{% endif %}> <span>{{ project.name }} <small>{{ project.slug }}</small></span></label>
 {%- endfor %}
 </fieldset>
 {%- endif %}
-<button type="submit">Send the invitation</button>
+<button type="submit" class="btn btn-primary">{% include "icons/mail.svg" %}Send the invitation</button>
+<p class="help">The invitation link is mailed and works once, for 48 hours.</p>
 </form>
-<p>The invitation link is mailed and works once, for 48 hours.</p>
-
-<h2>Pending invitations</h2>
-{%- if invites.is_empty() %}
-<p>None.</p>
-{%- else %}
-<table class="list">
-<thead><tr><th>Email</th><th>Expires</th><th>Projects</th><th></th></tr></thead>
-<tbody>
-{%- for invite in invites %}
-<tr><td>{{ invite.email }}</td><td>{{ invite.expires }}</td><td>{{ invite.projects.join(", ") }}</td><td><form method="post" action="/admin/users/invites/{{ invite.id }}/revoke" class="inline"><input type="hidden" name="csrf" value="{{ nav.csrf }}"><button type="submit">Revoke</button></form></td></tr>
-{%- endfor %}
-</tbody>
-</table>
-{%- endif %}
-
-<h2>Two-factor login for maintainers</h2>
-<form method="post" action="/admin/users/require-2fa" class="stacked">
-<input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<label><input type="checkbox" name="require"{% if require_2fa %} checked{% endif %}> Maintainers must use two-factor login</label>
-<button type="submit">Save</button>
-</form>
-<p>Turning this on signs out every maintainer without two-factor login; they sign in
-again only after you reset their 2FA and they complete the setup link.</p>
+</aside>
+</div>
 {% endblock %}

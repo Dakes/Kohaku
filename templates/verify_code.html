@@ -1,17 +1,26 @@
 {% extends "base.html" %}
 {% block title %}Enter your code{% endblock %}
-{% block content %}
+{% block header %}{% include "public_header.html" %}{% endblock %}
+{%- block main %}
+<main id="main" class="auth">
+<div class="card auth-card stack">
+<div>
 <h1>Enter your code</h1>
-<p>If {{ email }} can receive mail, a 6-digit code is on its way. It works for 10 minutes.</p>
+<p class="lead">If {{ email }} can receive mail, a 6-digit code is on its way. It works for 10 minutes.</p>
+</div>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<form method="post" action="{{ base }}/verify/check" class="stacked">
+<form method="post" action="{{ base }}/verify/check" class="form">
 <input type="hidden" name="verification_id" value="{{ verification_id }}">
 <input type="hidden" name="email" value="{{ email }}">
+<div class="field">
 <label for="code">Code</label>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="6">
-<button type="submit">Continue</button>
+</div>
+<button type="submit" class="btn btn-primary btn-full">Continue</button>
 </form>
-<p><a href="{{ base }}/new">Use another address</a></p>
-{% endblock %}
+<p class="auth-links"><a href="{{ base }}/new">Use another address</a></p>
+</div>
+</main>
+{%- endblock %}

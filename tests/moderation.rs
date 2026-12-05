@@ -294,7 +294,8 @@ async fn close_reasons_and_unhiding() {
         .await;
     let page = body_text(w.harness.get(MAIN_HOST, "/p/a/r/1").await).await;
     assert!(
-        page.contains("Closed: Won&#39;t fix") || page.contains("Closed: Won&#x27;t fix"),
+        page.contains("Closed:</strong> Won&#39;t fix")
+            || page.contains("Closed:</strong> Won&#x27;t fix"),
         "{page}"
     );
     w.harness
@@ -359,11 +360,22 @@ async fn maintainer_pages_counts_and_inert_links() {
     report(&w.harness, 1, 4, "in_progress", "bug", 1).await;
     let home = body_text(w.harness.get_as(&w.maintainer, "/admin").await).await;
     assert!(
-        home.contains(">2</a></strong></td><td>1</td><td>1</td>"),
+        home.contains("<strong>2</strong><span>Pending</span>")
+            && home.contains("<strong>1</strong><span>Open</span>")
+            && home.contains("<strong>1</strong><span>In progress</span>"),
         "{home}"
     );
-    let list = body_text(w.harness.get_as(&w.maintainer, "/admin/p/a").await).await;
-    assert!(list.contains("Pending (2)") && list.contains("#2 Report 2"));
+    let list = body_text(
+        w.harness
+            .get_as(&w.maintainer, "/admin/p/a?status=pending")
+            .await,
+    )
+    .await;
+    assert!(
+        list.contains("Pending <span class=\"count\">2</span>")
+            && list.contains("#2</span> Report 2"),
+        "{list}"
+    );
     let pending = body_text(w.harness.get_as(&w.maintainer, "/admin/p/a/r/1").await).await;
     assert!(
         pending.contains("the docs (https://docs.example/x)"),
@@ -661,18 +673,25 @@ async fn public_labels_and_tabs() {
     let list = body_text(w.harness.get(MAIN_HOST, "/p/a/?status=fixed").await).await;
     assert!(list.contains("Fixed / Implemented"));
     assert!(list.contains("kind-feature") && list.contains("kind-bug"));
-    assert!(list.contains("#3 Report 3</a> <span class=\"kind kind-feature\">Feature</span> <span class=\"status\">Implemented</span>"), "{list}");
-    assert!(list.contains("<span class=\"status\">Fixed</span>"));
+    let row = &list[list.find(">#3<").unwrap()..];
+    let row = &row[..row.find("</li>").unwrap()];
+    assert!(
+        row.contains("status-fixed\">Implemented</span>") && row.contains("kind-feature"),
+        "{row}"
+    );
+    assert!(list.contains("status-fixed\">Fixed</span>"));
     let features = body_text(
         w.harness
             .get(MAIN_HOST, "/p/a/?status=fixed&kind=feature")
             .await,
     )
     .await;
-    assert!(features.contains("#3") && !features.contains("#1 "));
-    // Open is the default tab.
-    let open = body_text(w.harness.get(MAIN_HOST, "/p/a").await).await;
-    assert!(open.contains("#2 Report 2") && !open.contains("#1 "));
+    assert!(features.contains(">#3<") && !features.contains(">#1<"));
+    // The board is the default and shows every public column; the Open tab only open.
+    let board = body_text(w.harness.get(MAIN_HOST, "/p/a").await).await;
+    assert!(board.contains("#2</span> Report 2") && board.contains(">#1<"));
+    let open = body_text(w.harness.get(MAIN_HOST, "/p/a/?status=open").await).await;
+    assert!(open.contains("#2</span> Report 2") && !open.contains(">#1<"));
     // An empty project with feature requests on also shows the labels.
     w.harness
         .exec(
@@ -1073,11 +1092,11 @@ async fn smaller_transition_cases() {
     }
     let first = body_text(h.get_as(m, "/admin/p/a?status=open").await).await;
     assert!(
-        first.contains("before=16") && !first.contains("#15 "),
+        first.contains("before=16") && !first.contains(">#15<"),
         "{first}"
     );
     let older = body_text(h.get_as(m, "/admin/p/a?status=open&before=16").await).await;
-    assert!(older.contains("#15 ") && older.contains("#10 ") && !older.contains("before="));
+    assert!(older.contains(">#15<") && older.contains(">#10<") && !older.contains("before="));
     // Spam takes its notes with it.
     report(h, 1, 2, "pending", "bug", 1).await;
     h.exec(

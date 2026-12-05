@@ -64,6 +64,7 @@ Code sending and checking share a budget of 20 requests an hour per network.
 
 Only public reports are listed: open, in progress, closed and fixed. A report waiting for
 review, rejected as spam or hidden answers 404, like one that does not exist.
+The priority maintainers set is not part of the API.
 
 `GET {base}/api/v1/reports?status=open&sort=wanted&kind=bug&cursor=…` → `200`
 

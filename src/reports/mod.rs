@@ -1,6 +1,7 @@
 //! Reports: field rules, the source key, the pending caps and the one insert that
 //! enforces them (report-submission; change report-submission D1, D2).
 
+pub mod board;
 pub mod moderate;
 pub mod pages;
 pub mod plus_one;

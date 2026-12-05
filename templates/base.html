@@ -1,21 +1,36 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="{{ chrome.theme }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{% block title %}{% endblock %} · Kohaku</title>
 <link rel="stylesheet" href="{{ chrome.stylesheet }}">
+<script src="{{ chrome.appearance_script }}"></script>
+<script src="{{ chrome.ui_script }}" defer></script>
 {%- block scripts %}{% endblock %}
 {%- if chrome.dev_reload %}
 <script src="/static/dev-reload.js" defer></script>
 {%- endif %}
 </head>
 <body>
-<main>
+<a class="skip" href="#main">Skip to content</a>
+{%- block header %}
+<header class="topbar">
+<a class="brand" href="/">{% include "icons/kohaku.svg" %}<span class="brand-name">Kohaku</span></a>
+<span class="spacer"></span>
+<span class="hide-narrow">{% include "appearance.html" %}</span>
+</header>
+{%- endblock %}
+{%- block main %}
+<main id="main" class="page">
 {% block content %}{% endblock %}
 </main>
-<footer>
-<a href="https://github.com/Dakes/Kohaku">Kohaku</a> is free software under the AGPL-3.0-or-later.
+{%- endblock %}
+<footer class="site-footer">
+<span class="show-narrow">{% include "appearance.html" %}</span>
+<span>Bug reports powered by <a href="https://github.com/Dakes/Kohaku">Kohaku</a></span>
+<span><a href="https://github.com/Dakes/Kohaku">Source code</a>, free software under the AGPL-3.0-or-later</span>
 </footer>
 </body>
 </html>

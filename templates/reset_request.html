@@ -1,14 +1,19 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 {% block title %}Reset your password{% endblock %}
-{% block content %}
+{% block card %}
+<div>
 <h1>Reset your password</h1>
-<p>Enter the email address of your maintainer account. If the account exists, you get a
+<p class="lead">Enter the email address of your maintainer account. If the account exists, you get a
 link to choose a new password. It does not turn off two-factor login.</p>
-<form method="post" action="/admin/reset" class="stacked">
+</div>
+<form method="post" action="/admin/reset" class="form">
+<div class="field">
 <label for="email">Email address</label>
 <input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
-<button type="submit">Send the link</button>
+</div>
+<button type="submit" class="btn btn-primary btn-full">{% include "icons/mail.svg" %}Send the link</button>
 </form>
-<p>The admin account cannot be reset here; the operator uses
+<p class="help">The admin account cannot be reset here; the operator uses
 <code>kohaku admin reset-password</code>.</p>
+<p class="auth-links"><a href="/admin/login">Back to sign in</a></p>
 {% endblock %}

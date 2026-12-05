@@ -7,7 +7,6 @@ mod support;
 
 use axum::http::StatusCode;
 use kohaku::assets;
-use kohaku::dev::DEV_CSP;
 use kohaku::http::headers::{CSP, RELEASE_CSP};
 use kohaku::routing::hosts::{HostMap, ProjectId};
 use support::*;
@@ -23,10 +22,10 @@ fn harness() -> Harness {
     harness
 }
 
+/// distribution: a dev build sends exactly the release policy.
 #[test]
-fn only_connect_src_differs_from_release() {
-    assert_eq!(DEV_CSP, format!("{RELEASE_CSP}; connect-src 'self'"));
-    assert_eq!(CSP, DEV_CSP);
+fn the_dev_policy_is_the_release_policy() {
+    assert_eq!(CSP, RELEASE_CSP);
 }
 
 #[tokio::test]
@@ -35,7 +34,7 @@ async fn pages_carry_the_dev_policy_and_load_the_reload_script() {
     let response = harness.get(MAIN_HOST, "/").await;
     assert_eq!(
         header_values(&response, "content-security-policy"),
-        [DEV_CSP]
+        [RELEASE_CSP]
     );
     assert_eq!(header_values(&response, "cache-control"), ["no-cache"]);
     let html = body_text(response).await;
@@ -64,6 +63,25 @@ async fn boot_id_and_reload_script_on_both_hosts() {
     }
     assert_eq!(ids[0].len(), 32);
     assert!(ids.iter().all(|id| *id == ids[0]), "one id per process");
+}
+
+/// The reload script's polling logs nothing; any other request logs one line.
+#[tokio::test(flavor = "current_thread")]
+async fn polling_stays_out_of_the_log() {
+    let harness = harness();
+    let capture = LogCapture::default();
+    let _guard = capture.install();
+    for _ in 0..3 {
+        let response = harness.get(MAIN_HOST, "/dev/boot-id").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        body_text(response).await;
+    }
+    assert!(!capture.text().contains("boot-id"), "{}", capture.text());
+    let response = harness.get(MAIN_HOST, "/").await;
+    body_text(response).await;
+    let log = capture.text();
+    assert_eq!(log.matches("request status=200").count(), 1, "{log}");
+    assert!(!log.contains("end of stream"), "{log}");
 }
 
 /// Restores the stylesheet even when the test fails.

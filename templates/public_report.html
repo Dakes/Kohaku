@@ -1,43 +1,73 @@
 {% extends "base.html" %}
+{% import "macros.html" as m %}
 {% block title %}#{{ number }} {{ title }}{% endblock %}
 {% block scripts %}
 {%- if let Some(vote) = vote %}
 <script src="{{ vote.submit_script }}" defer></script>
 {%- endif %}
 {%- endblock %}
+{% block header %}{% include "public_header.html" %}{% endblock %}
 {% block content %}
-<p><a href="{{ base }}/">{{ name }}</a></p>
-<h1>#{{ number }} {{ title }}</h1>
-<p>{% if kinds %}<span class="kind kind-{{ kind }}">{{ kind_label }}</span> {% endif %}<span class="status">{{ status_label }}</span> · reported {{ created }}{% if let Some(count) = plus_ones %} · <span class="plus-ones">+{{ count }}</span>{% endif %}</p>
-{%- if let Some(vote) = vote %}
+<a class="back" href="{{ base }}/">{% include "icons/arrow-left.svg" %}All reports of {{ name }}</a>
+<div class="page-head">
+<div>
+<h1><span class="num">#{{ number }}</span> {{ title }}</h1>
+<div class="meta">{% call m::status(status, status_label) %}{% endcall %}{% if kinds %}{% call m::kind(kind, kind_label) %}{% endcall %}{% endif %}<span>reported {{ created }}</span></div>
+</div>
+</div>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<form method="post" action="{{ base }}/r/{{ number }}/plus-one" class="inline plus-one" data-challenge="{{ vote.challenge }}" data-difficulty="{{ vote.difficulty }}" data-worker="{{ vote.worker_script }}" data-solve="submit">
-<input type="hidden" name="pow" value="">
-<button type="submit" disabled>+1: this affects me too</button>
-<span class="pow-status notice" role="status"></span>
-</form>
-<noscript><p class="notice">"+1" needs JavaScript: it does a moment of work in your browser to keep counts honest.</p></noscript>
-{%- endif %}
+<div class="split">
+<div class="stack">
 {%- if let Some(reason) = close_reason %}
-<p class="notice">Closed: {{ reason }}</p>
+<div class="alert">{% include "icons/info.svg" %}<div><strong>Closed:</strong> {{ reason }}</div></div>
 {%- endif %}
-<div class="markdown">{{ body_html|safe }}</div>
+<article class="card"><div class="markdown">{{ body_html|safe }}</div></article>
 {%- if !screenshots.is_empty() %}
+<section>
+<h2 class="section-title">{% include "icons/image.svg" %}Screenshots</h2>
 <div class="screenshots">
 {%- for shot in screenshots %}
 <figure><a href="{{ shot.src }}"><img src="{{ shot.src }}" width="{{ shot.width }}" height="{{ shot.height }}" alt="Screenshot {{ loop.index }}" loading="lazy"></a></figure>
 {%- endfor %}
 </div>
+</section>
 {%- endif %}
 {%- if !notes.is_empty() %}
-<h2>Notes from the maintainers</h2>
+<section>
+<h2 class="section-title">{% include "icons/message.svg" %}Notes from the maintainers <span class="count">{{ notes.len() }}</span></h2>
+<div class="notes">
 {%- for note in notes %}
-<section class="note">
-<p class="notice">{{ note.date }}</p>
+<article class="note">
+<div class="note-head"><span>{{ note.date }}</span></div>
 <div class="markdown">{{ note.html|safe }}</div>
-</section>
+</article>
 {%- endfor %}
+</div>
+</section>
 {%- endif %}
+</div>
+<aside class="card">
+<dl class="facts">
+<div><dt>Status</dt><dd>{% call m::status(status, status_label) %}{% endcall %}</dd></div>
+{%- if kinds %}
+<div><dt>Type</dt><dd>{% call m::kind(kind, kind_label) %}{% endcall %}</dd></div>
+{%- endif %}
+<div><dt>Reported</dt><dd>{{ created }}</dd></div>
+{%- if let Some(count) = plus_ones %}
+<div><dt>Affected</dt><dd><span class="plus-ones">{% include "icons/thumbs-up.svg" %}+{{ count }}</span></dd></div>
+{%- endif %}
+</dl>
+{%- if let Some(vote) = vote %}
+<hr class="divider">
+<form method="post" action="{{ base }}/r/{{ number }}/plus-one" class="stack plus-one" data-challenge="{{ vote.challenge }}" data-difficulty="{{ vote.difficulty }}" data-worker="{{ vote.worker_script }}" data-solve="submit">
+<input type="hidden" name="pow" value="">
+<button type="submit" class="btn btn-primary btn-full" disabled>{% include "icons/thumbs-up.svg" %}+1: this affects me too</button>
+<p class="pow-status" role="status"></p>
+</form>
+<noscript><p class="help">"+1" needs JavaScript: it does a moment of work in your browser to keep counts honest.</p></noscript>
+{%- endif %}
+</aside>
+</div>
 {% endblock %}

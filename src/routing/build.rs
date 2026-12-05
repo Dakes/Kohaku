@@ -293,22 +293,24 @@ type Trace = TraceLayer<
     fn(&Request) -> tracing::Span,
     (),
     OnResponse,
-    tower_http::trace::DefaultOnBodyChunk,
-    tower_http::trace::DefaultOnEos,
+    (),
+    (),
     (),
 >;
 
-/// Request tracing with only the matched route pattern and the status (D21).
-/// Rejections are only counted; a handler's 5xx is an error.
+/// Request tracing with only the matched route pattern and the status (D21), one line per
+/// request. Rejections are only counted; a handler's 5xx is an error.
 fn trace_layer() -> Trace {
     fn span(request: &Request) -> tracing::Span {
         match request.extensions().get::<MatchedPath>() {
+            // The dev reload script polls every second from every open tab.
+            Some(pattern) if pattern.as_str() == crate::dev::BOOT_ID_PATH => tracing::Span::none(),
             Some(pattern) => tracing::debug_span!("request", route = pattern.as_str()),
             None => tracing::debug_span!("request"),
         }
     }
-    fn on_response(response: &Response, _: std::time::Duration, _: &tracing::Span) {
-        if response.extensions().get::<Rejected>().is_some() {
+    fn on_response(response: &Response, _: std::time::Duration, span: &tracing::Span) {
+        if span.is_none() || response.extensions().get::<Rejected>().is_some() {
             return;
         }
         let status = response.status().as_u16();
@@ -322,6 +324,8 @@ fn trace_layer() -> Trace {
         .make_span_with(span as fn(&Request) -> tracing::Span)
         .on_request(())
         .on_response(on_response as OnResponse)
+        .on_body_chunk(())
+        .on_eos(())
         .on_failure(())
 }
 

@@ -1,8 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Report received{% endblock %}
-{% block content %}
-<h1>Thank you</h1>
+{% block header %}{% include "public_header.html" %}{% endblock %}
+{%- block main %}
+<main id="main" class="hero">
+<div class="hero-inner card stack">
+<div class="alert alert-success">{% include "icons/circle-check.svg" %}<div><strong>Thank you</strong></div></div>
 <p>Your report to <strong>{{ name }}</strong> was received. It will be public once the
 maintainers have reviewed it.</p>
-<p><a href="{{ base }}/new">Send another report</a></p>
-{% endblock %}
+<div class="button-row">
+<a class="btn btn-primary" href="{{ base }}/new">{% include "icons/plus.svg" %}Send another report</a>
+<a class="btn" href="{{ base }}/">See all reports</a>
+</div>
+</div>
+</main>
+{%- endblock %}

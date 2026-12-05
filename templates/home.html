@@ -1,35 +1,57 @@
 {% extends "admin_base.html" %}
-{% block title %}Admin{% endblock %}
+{% block title %}Dashboard{% endblock %}
 {% block admin %}
-<h1>Kohaku</h1>
-<p>You are signed in as {{ nav.email }} ({{ role }}).</p>
+<div class="page-head">
+<div>
+<h1>Dashboard</h1>
+<p class="lead">Signed in as {{ nav.email }} ({{ role }}).</p>
+</div>
+{%- if nav.admin %}
+<div class="page-actions"><a class="btn" href="/admin/projects">{% include "icons/plus.svg" %}New project</a></div>
+{%- endif %}
+</div>
 {%- if !totp_enrolled %}
-<p class="notice">Two-factor login is off for this account. <a href="/admin/account">Turn it on</a>.</p>
+<div class="alert alert-warning">{% include "icons/shield.svg" %}<div>Two-factor login is off for this account. <a href="/admin/account">Turn it on</a>.</div></div>
 {%- endif %}
 {%- if instance_quota_full %}
-<p class="notice">The instance's screenshot storage is full: report forms accept text only. Raise KOHAKU_SCREENSHOT_QUOTA_INSTANCE_MIB or delete screenshots.</p>
+<div class="alert alert-warning">{% include "icons/alert.svg" %}<div>The instance's screenshot storage is full: report forms accept text only. Raise KOHAKU_SCREENSHOT_QUOTA_INSTANCE_MIB or delete screenshots.</div></div>
 {%- endif %}
 {%- for name in projects_quota_full %}
-<p class="notice">The screenshot storage of {{ name }} is full: its report form accepts text only. Raise KOHAKU_SCREENSHOT_QUOTA_PROJECT_MIB or delete screenshots.</p>
+<div class="alert alert-warning">{% include "icons/alert.svg" %}<div>The screenshot storage of {{ name }} is full: its report form accepts text only. Raise KOHAKU_SCREENSHOT_QUOTA_PROJECT_MIB or delete screenshots.</div></div>
 {%- endfor %}
-<h2>Projects</h2>
 {%- if projects.is_empty() %}
+<div class="empty">{% include "icons/folder.svg" %}
 {%- if nav.admin %}
-<p>No projects yet. <a href="/admin/projects">Create one</a>.</p>
+<p>No projects yet.</p>
+<a class="btn btn-primary" href="/admin/projects">{% include "icons/plus.svg" %}Create one</a>
 {%- else %}
 <p>No projects are granted to you yet. Ask the admin for access.</p>
 {%- endif %}
+</div>
 {%- else %}
-<table class="list">
-<thead><tr><th>Project</th><th>Pending</th><th>Open</th><th>In progress</th></tr></thead>
-<tbody>
+<div class="cards">
 {%- for (project, counts) in projects %}
-<tr><td><a href="/admin/p/{{ project.slug }}">{{ project.settings.name }}</a> ({{ project.slug }}{% if let Some(host) = project.settings.public_host %}, {{ host }}{% endif %})</td><td>{% if counts.0 > 0 %}<strong><a href="/admin/p/{{ project.slug }}?status=pending">{{ counts.0 }}</a></strong>{% else %}0{% endif %}</td><td>{{ counts.1 }}</td><td>{{ counts.2 }}</td></tr>
-{%- endfor %}
-</tbody>
-</table>
-{%- if nav.admin %}
-<p><a href="/admin/projects">Manage projects</a></p>
+<article class="card project-card">
+<div>
+<h2><a href="/admin/p/{{ project.slug }}">{{ project.settings.name }}</a></h2>
+<div class="sub"><span>{{ project.slug }}</span>{% if let Some(host) = project.settings.public_host %}<span>{{ host }}</span>{% endif %}</div>
+</div>
+<div class="stats">
+<div class="stat{% if counts.0 > 0 %} stat-attention{% endif %}"><strong>{{ counts.0 }}</strong><span>Pending</span></div>
+<div class="stat"><strong>{{ counts.1 }}</strong><span>Open</span></div>
+<div class="stat"><strong>{{ counts.2 }}</strong><span>In progress</span></div>
+</div>
+<div class="links">
+{%- if counts.0 > 0 %}
+<a class="btn btn-sm btn-primary" href="/admin/p/{{ project.slug }}?status=pending">Review {{ counts.0 }} pending</a>
 {%- endif %}
+<a class="btn btn-sm" href="{{ project.public_home() }}">{% include "icons/external-link.svg" %}Public page</a>
+{%- if nav.admin %}
+<a class="btn btn-sm btn-quiet" href="/admin/p/{{ project.slug }}/settings">{% include "icons/settings.svg" %}Settings</a>
+{%- endif %}
+</div>
+</article>
+{%- endfor %}
+</div>
 {%- endif %}
 {% endblock %}

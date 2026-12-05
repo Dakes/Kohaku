@@ -28,13 +28,16 @@ fn fixture(name: &str) -> Vec<u8> {
 fn server_config(leaf: &str) -> Arc<ServerConfig> {
     let certs = vec![CertificateDer::from_pem_slice(&fixture(&format!("{leaf}.pem"))).unwrap()];
     let key = PrivateKeyDer::from_pem_slice(&fixture(&format!("{leaf}.key"))).unwrap();
-    let config =
-        ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_single_cert(certs, key)
-            .unwrap();
+    // The peer mirrors lettre's `ring` provider, deprecated by rustls 0.23.48 for lacking
+    // post-quantum key exchange (docs/dependencies.md).
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let config = ServerConfig::builder_with_provider(Arc::new(provider))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(certs, key)
+        .unwrap();
     Arc::new(config)
 }
 

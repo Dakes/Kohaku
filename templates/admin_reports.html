@@ -1,36 +1,58 @@
 {% extends "admin_base.html" %}
+{% import "macros.html" as m %}
 {% block title %}{{ name }}{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li aria-current="page">{{ name }}</li></ol></nav>
+<div class="page-head">
+<div>
 <h1>{{ name }}</h1>
-<p><a href="{{ public_url }}">Public page</a>{% if nav.admin %} · <a href="/admin/p/{{ slug }}/settings">Settings</a>{% endif %}</p>
-<nav class="tabs">
-{%- for tab in tabs %}
-{%- if tab.current %}
-<strong>{{ tab.label }} ({{ tab.count }})</strong>
-{%- else %}
-<a href="/admin/p/{{ slug }}?status={{ tab.status }}">{{ tab.label }} ({{ tab.count }})</a>
+<p class="lead">Reports by status. Pending reports are private until you approve them.</p>
+</div>
+<div class="page-actions">
+<a class="btn" href="{{ public_url }}">{% include "icons/external-link.svg" %}Public page</a>
+{%- if nav.admin %}
+<a class="btn btn-quiet" href="/admin/p/{{ slug }}/settings">{% include "icons/settings.svg" %}Settings</a>
 {%- endif %}
+</div>
+</div>
+<div class="toolbar">
+<nav class="tabs" aria-label="View">
+<a class="tab" href="/admin/p/{{ slug }}{% if let Some(kind) = kind %}?kind={{ kind }}{% endif %}">{% include "icons/columns.svg" %}Board</a>
+<a class="tab" href="/admin/p/{{ slug }}?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}" aria-current="page">{% include "icons/list.svg" %}List</a>
+</nav>
+<nav class="tabs" aria-label="Status">
+{%- for tab in tabs %}
+<a class="tab" href="/admin/p/{{ slug }}?status={{ tab.status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}"{% if tab.current %} aria-current="page"{% endif %}>{{ tab.label }} <span class="count">{{ tab.count }}</span></a>
 {%- endfor %}
 </nav>
+</div>
 {%- if rows.is_empty() %}
-<p>No reports here.</p>
+<div class="empty">{% include "icons/inbox.svg" %}<p>No reports here.</p></div>
 {%- else %}
 {%- if pending %}
 <form method="get" action="/admin/p/{{ slug }}/bulk">
 <input type="hidden" name="action" value="selected">
 {%- endif %}
-<ul class="reports">
+<ul class="rows">
 {%- for row in rows %}
-<li>{% if pending %}<input type="checkbox" name="n" value="{{ row.number }}" aria-label="Select #{{ row.number }}"> {% endif %}<a href="/admin/p/{{ slug }}/r/{{ row.number }}">#{{ row.number }} {{ row.title }}</a> <span class="kind kind-{{ row.kind }}">{{ row.kind_label }}</span> <span class="notice">{{ row.date }}</span></li>
+<li class="row">
+{%- if pending %}<input type="checkbox" name="n" value="{{ row.number }}" aria-label="Select #{{ row.number }}">{% endif %}
+<div class="row-main">
+<a class="row-title" href="/admin/p/{{ slug }}/r/{{ row.number }}"><span class="num">#{{ row.number }}</span> {{ row.title }}</a>
+<div class="meta">{% call m::kind(row.kind, row.kind_label) %}{% endcall %}<span>reported {{ row.date }}</span></div>
+</div>
+</li>
 {%- endfor %}
 </ul>
 {%- if pending %}
-<button type="submit">Reject the selected as spam…</button>
+<div class="bulk-bar">
+<button type="submit" class="btn btn-danger">{% include "icons/trash.svg" %}Reject the selected as spam…</button>
+<a class="btn btn-quiet" href="/admin/p/{{ slug }}/bulk?action=all">Reject all pending as spam…</a>
+</div>
 </form>
-<p><a href="/admin/p/{{ slug }}/bulk?action=all">Reject all pending as spam…</a></p>
 {%- endif %}
 {%- if let Some(older) = older %}
-<p><a href="/admin/p/{{ slug }}?status={{ status }}&amp;before={{ older }}">Older</a></p>
+<div class="pager"><a class="btn" href="/admin/p/{{ slug }}?status={{ status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}&amp;before={{ older }}">Older</a></div>
 {%- endif %}
 {%- endif %}
 {% endblock %}

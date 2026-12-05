@@ -261,7 +261,8 @@ async fn attacker_sprays_votes_across_reports() {
 }
 
 fn numbers_in(page: &str) -> Vec<i64> {
-    page.split("<li><a href=\"/p/demo/r/")
+    // List rows and board cards alike.
+    page.split("-title\" href=\"/p/demo/r/")
         .skip(1)
         .map(|rest| rest[..rest.find('"').unwrap()].parse().unwrap())
         .collect()
@@ -280,7 +281,10 @@ async fn most_wanted() {
     }
     let page = body_text(harness.get(MAIN_HOST, "/p/demo/?sort=wanted").await).await;
     assert_eq!(numbers_in(&page)[..4], [5, 9, 3, 120]);
-    assert!(page.contains("<strong>most wanted</strong>"), "{page}");
+    assert!(
+        page.contains("sort=wanted\" aria-current=\"page\">"),
+        "{page}"
+    );
     assert!(page.contains("+40"), "{page}");
     let json = body_text(
         harness
@@ -319,7 +323,10 @@ async fn most_wanted() {
     let next = json["next"].as_str().unwrap().to_owned();
     let page = body_text(
         harness
-            .get(MAIN_HOST, &format!("/p/demo/?sort=wanted&cursor={next}"))
+            .get(
+                MAIN_HOST,
+                &format!("/p/demo/?status=open&sort=wanted&cursor={next}"),
+            )
             .await,
     )
     .await;
@@ -423,7 +430,7 @@ async fn counts_and_the_button_only_where_plus_one_is_on() {
     );
     let list = body_text(harness.get(MAIN_HOST, "/p/demo/").await).await;
     assert!(
-        list.contains("plus-ones") && list.contains("most wanted"),
+        list.contains("plus-ones") && list.contains("Most wanted"),
         "{list}"
     );
     // With +1 off: no count, no button, no sort, and the API's count is null.
@@ -431,7 +438,7 @@ async fn counts_and_the_button_only_where_plus_one_is_on() {
     assert!(!page.contains("plus-one") && !page.contains("+0"), "{page}");
     let list = body_text(harness.get(MAIN_HOST, "/p/off/").await).await;
     assert!(
-        !list.contains("plus-ones") && !list.contains("most wanted"),
+        !list.contains("plus-ones") && !list.contains("Most wanted"),
         "{list}"
     );
     let json = body_text(harness.get(MAIN_HOST, "/p/off/api/v1/reports/1").await).await;

@@ -9,7 +9,7 @@ use axum::{Extension, Form};
 use rusqlite::{OptionalExtension, params};
 use serde::Deserialize;
 
-use super::{Nav, server_error};
+use super::{Nav, Section, server_error};
 use crate::audit::{Action, Actor, Target, audit};
 use crate::auth::credentials::{self, Attempt, Lookup, Outcome};
 use crate::auth::password::{check_password_rule, hash_password};
@@ -88,10 +88,14 @@ async fn page(
             Ok::<_, AuthError>((enrolled, left, two_factor_required(conn, role)?, mail))
         })
         .await;
+    let nav = match Nav::load(app, user, Section::Account, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     match state {
         Ok((totp_enrolled, recovery_left, two_factor_required, mail)) => html(&AccountPage {
-            chrome: Chrome::new(),
-            nav: Nav::of(user),
+            chrome: Chrome::themed(nav.theme()),
+            nav,
             role: user.role.as_str(),
             totp_enrolled,
             two_factor_required,
@@ -105,21 +109,27 @@ async fn page(
     }
 }
 
-fn codes_page(user: &SessionUser, intro: &'static str, codes: &[String]) -> Response {
+/// The one showing of new recovery codes; `nav` is read before the codes are written, so
+/// a failed read cannot lose them.
+fn codes_page(nav: Nav, intro: &'static str, codes: &[String]) -> Response {
     html(&CodesPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
         intro,
         codes: codes.iter().map(|code| recovery::display(code)).collect(),
     })
 }
 
-fn enroll_page(app: &AppState, user: &SessionUser, nonce: &[u8], failed: bool) -> Response {
+async fn enroll_page(app: &AppState, user: &SessionUser, nonce: &[u8], failed: bool) -> Response {
     let seed = Seed::derive(&app.secret, user.user_id, nonce);
     let uri = key_uri(app.base_url.host().as_str(), &user.email, &seed);
+    let nav = match Nav::load(app, user, Section::Account, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     html(&EnrollPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
         qr: qr_squares(&uri),
         seed: seed.base32(),
         failed,
@@ -286,7 +296,7 @@ pub async fn start_totp(
     })
     .await;
     match reauthed(&app, &user, outcome).await {
-        Reauthed::Done(nonce) => enroll_page(&app, &user, &nonce, false),
+        Reauthed::Done(nonce) => enroll_page(&app, &user, &nonce, false).await,
         Reauthed::Refused(response) => response,
     }
 }
@@ -311,6 +321,10 @@ pub async fn confirm_totp(
     Extension(user): Extension<SessionUser>,
     Form(form): Form<CodeForm>,
 ) -> Response {
+    let nav = match Nav::load(&app, &user, Section::Account, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     let (session_id, user_id, role) = (user.session_id, user.user_id, user.role);
     let secret = std::sync::Arc::clone(&app.secret);
     let now = app.clock.unix();
@@ -360,11 +374,11 @@ pub async fn confirm_totp(
         .await;
     match confirmed {
         Ok(Confirmed::Enrolled(codes)) => codes_page(
-            &user,
+            nav,
             "Two-factor login is on. Every other session was signed out.",
             &codes,
         ),
-        Ok(Confirmed::WrongCode(nonce)) => enroll_page(&app, &user, &nonce, true),
+        Ok(Confirmed::WrongCode(nonce)) => enroll_page(&app, &user, &nonce, true).await,
         Ok(Confirmed::NotStarted) => page(&app, &user, Some("Start the setup again."), None).await,
         Err(error) => server_error(&error),
     }
@@ -423,6 +437,10 @@ pub async fn regenerate_codes(
     if !user.totp_enrolled {
         return page(&app, &user, Some("Two-factor login is off."), None).await;
     }
+    let nav = match Nav::load(&app, &user, Section::Account, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     let attempt = form.attempt(&user, &headers);
     let outcome = credentials::check(&app, attempt, |tx, account, now| {
         let codes = recovery::replace(tx, account.id)?;
@@ -441,9 +459,7 @@ pub async fn regenerate_codes(
     })
     .await;
     match reauthed(&app, &user, outcome).await {
-        Reauthed::Done(codes) => {
-            codes_page(&user, "Your old recovery codes no longer work.", &codes)
-        }
+        Reauthed::Done(codes) => codes_page(nav, "Your old recovery codes no longer work.", &codes),
         Reauthed::Refused(response) => response,
     }
 }

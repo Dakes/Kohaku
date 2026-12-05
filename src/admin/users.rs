@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form};
 use rusqlite::{Connection, OptionalExtension};
 
-use super::{Nav, server_error};
+use super::{Nav, Section, server_error};
 use crate::audit::Actor;
 use crate::auth::password::{normalize_email, valid_email};
 use crate::auth::session::{SessionUser, see_other};
@@ -246,9 +246,13 @@ async fn users_page(
         Ok(read) => read,
         Err(error) => return server_error(&error),
     };
+    let nav = match Nav::load(app, user, Section::Users, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     let mut response = html(&UsersPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
         accounts,
         invites,
         projects,
@@ -360,10 +364,14 @@ pub async fn show(
             Ok(Some((account, choices(conn, &granted)?)))
         })
         .await;
+    let nav = match Nav::load(&app, &user, Section::Users, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     match read {
         Ok(Some((account, projects))) => html(&UserPage {
-            chrome: Chrome::new(),
-            nav: Nav::of(&user),
+            chrome: Chrome::themed(nav.theme()),
+            nav,
             account,
             projects,
         }),
@@ -454,6 +462,11 @@ pub async fn reset_two_factor(
     let Some(id) = parse_id(&id) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    // Read before the reset: the setup link is shown once and must not be lost.
+    let nav = match Nav::load(&app, &user, Section::Users, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     let (actor, now, urls) = (actor(&user), app.clock.unix(), app.urls.clone());
     let reset = app
         .db
@@ -475,8 +488,8 @@ pub async fn reset_two_factor(
         .await;
     match reset {
         Ok(Some((email, link))) => html(&SetupLinkPage {
-            chrome: Chrome::new(),
-            nav: Nav::of(&user),
+            chrome: Chrome::themed(nav.theme()),
+            nav,
             email,
             link,
         }),

@@ -6,12 +6,6 @@ use axum::body::Body;
 use crate::assets::Asset;
 use crate::routing::table::Route;
 
-/// The development CSP: the release policy plus exactly `connect-src 'self'`, which
-/// the reload script's polling needs.
-pub const DEV_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-    img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; \
-    connect-src 'self'";
-
 /// An asset's bytes: embedded in a release build.
 #[cfg(not(feature = "dev"))]
 pub fn asset_bytes(asset: &'static Asset) -> Result<Body, std::io::Error> {
@@ -27,6 +21,9 @@ pub fn asset_bytes(asset: &'static Asset) -> Result<Body, std::io::Error> {
         .join(asset.name);
     std::fs::read(path).map(Body::from)
 }
+
+/// The boot id the reload script polls; request tracing leaves it out.
+pub const BOOT_ID_PATH: &str = "/dev/boot-id";
 
 /// Routes only a `dev` build serves.
 #[cfg(not(feature = "dev"))]
@@ -63,8 +60,8 @@ pub fn routes() -> Vec<Route> {
         },
         Route {
             host: HostKind::Both,
-            path: RoutePath::Pattern("/dev/boot-id"),
-            example: "/dev/boot-id".to_owned(),
+            path: RoutePath::Pattern(BOOT_ID_PATH),
+            example: BOOT_ID_PATH.to_owned(),
             methods: get(boot_id),
             access: Access::Public,
             cache: CacheClass::NoStore,

@@ -16,7 +16,7 @@ use kohaku::http::headers::{RELEASE_CSP, fixed_headers};
 use kohaku::routing::table::{HostKind, table};
 use support::*;
 
-const EXACT_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+const EXACT_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 
 fn assert_header_set(response: &axum::http::Response<Body>, what: &str) {
     assert_eq!(
@@ -204,22 +204,26 @@ async fn landing_page_markup_is_csp_clean() {
         (MAIN_HOST, "/nothing"),
         ("evil.example", "/"),
     ] {
+        // body_text checks the markup (no inline script or style, no handler, no data: URL).
         let html = body_text(harness.get(host, path).await).await;
-        let lower = html.to_lowercase();
-        assert!(!lower.contains("<script"), "{path}");
-        assert!(!lower.contains("<style"), "{path}");
-        assert!(!lower.contains("style="), "{path}");
-        assert!(!lower.contains(" on"), "{path}: event-handler attribute");
-        assert!(!lower.contains("data:"), "{path}");
-        // Only hashed /static/ resources and the one absolute footer link.
+        // Only same-origin paths, the hashed scripts, and the one absolute footer link;
+        // the SVG namespace is a name, not a resource.
         let links: Vec<&str> = html
             .split(['"', '\''])
             .filter(|part| part.starts_with('/') || part.starts_with("http"))
             .collect();
         for link in &links {
             assert!(
-                link.starts_with("/static/kohaku.") || *link == "https://github.com/Dakes/Kohaku",
+                (link.starts_with('/') && !link.starts_with("//"))
+                    || *link == "https://github.com/Dakes/Kohaku"
+                    || *link == "http://www.w3.org/2000/svg",
                 "{path}: {link}"
+            );
+        }
+        for script in ["theme.js", "ui.js"] {
+            assert!(
+                html.contains(&format!(r#"<script src="{}""#, assets::path(script))),
+                "{path}: {script}"
             );
         }
         assert!(links.contains(&assets::path("kohaku.css")));

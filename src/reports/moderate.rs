@@ -65,6 +65,14 @@ impl Status {
         Status::ALL.iter().copied().find(|s| s.as_str() == text)
     }
 
+    /// Whether anyone may read a report in this status (moderation: Visibility).
+    pub fn is_public(self) -> bool {
+        matches!(
+            self,
+            Status::Open | Status::InProgress | Status::Fixed | Status::Closed
+        )
+    }
+
     /// The name shown on admin pages.
     pub fn label(self) -> &'static str {
         match self {
@@ -91,6 +99,11 @@ pub enum Transition {
 }
 
 impl Transition {
+    /// The statuses it may start from: the board offers exactly these moves.
+    pub fn allowed_from(&self) -> &'static [Status] {
+        self.rule().0
+    }
+
     /// The statuses it may start from, and the one it ends in.
     fn rule(&self) -> (&'static [Status], Status) {
         use Status::*;

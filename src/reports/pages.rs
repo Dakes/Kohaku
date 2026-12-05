@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 
 use super::public::{self, Cursor, Page, PublicDetail, PublicReport, Shot, Sort, Tab};
-use super::submit::{Public, json_error, redirect, resolve, server_error};
+use super::submit::{ProjectHeader, Public, json_error, redirect, resolve, server_error};
 use crate::db::migrate::DbFailure;
 use crate::markdown::{Html, Links, render_html};
 use crate::pages::{Chrome, html};
@@ -17,6 +17,15 @@ use crate::routing::AppState;
 use crate::routing::hosts::ProjectId;
 use crate::routing::urls::Urls;
 use crate::time::{format_date, format_rfc3339};
+
+/// What `GET /` shows: the board, or one tab as a list.
+enum View {
+    Board {
+        sort: Sort,
+        kind: Option<&'static str>,
+    },
+    List(ListRequest),
+}
 
 /// A list request as parsed; `None` answers 400.
 struct ListRequest {
@@ -27,8 +36,9 @@ struct ListRequest {
 }
 
 /// A list query, each of `status`, `sort`, `kind` and `cursor` at most once and nothing
-/// else; `sort=wanted` only on Open and In progress of a project with +1 on.
-fn parse_list(fields: &[(String, String)], plus_one: bool) -> Option<ListRequest> {
+/// else; `sort=wanted` only on Open and In progress of a project with +1 on. Without a
+/// status it is the board, which takes no cursor, where `board` allows one; else Open.
+fn parse_list(fields: &[(String, String)], plus_one: bool, board: bool) -> Option<View> {
     let mut status = None;
     let mut sort = None;
     let mut kind = None;
@@ -45,31 +55,39 @@ fn parse_list(fields: &[(String, String)], plus_one: bool) -> Option<ListRequest
             return None;
         }
     }
-    let tab = match status {
-        None => Tab::Open,
-        Some(status) => Tab::parse(status)?,
-    };
-    let sort = match sort {
-        None => Sort::Newest,
-        Some("wanted") if plus_one && matches!(tab, Tab::Open | Tab::InProgress) => Sort::Wanted,
-        Some(_) => return None,
-    };
     let kind = match kind {
         None => None,
         Some("bug") => Some("bug"),
         Some("feature") => Some("feature"),
         Some(_) => return None,
     };
+    let tab = match status {
+        Some(status) => Tab::parse(status)?,
+        None if !board => Tab::Open,
+        None => {
+            let sort = match sort {
+                None => Sort::Newest,
+                Some("wanted") if plus_one => Sort::Wanted,
+                Some(_) => return None,
+            };
+            return cursor.is_none().then_some(View::Board { sort, kind });
+        }
+    };
+    let sort = match sort {
+        None => Sort::Newest,
+        Some("wanted") if plus_one && matches!(tab, Tab::Open | Tab::InProgress) => Sort::Wanted,
+        Some(_) => return None,
+    };
     let cursor = match cursor {
         None => None,
         Some(text) => Some(Cursor::decode(tab, sort, text)?),
     };
-    Some(ListRequest {
+    Some(View::List(ListRequest {
         tab,
         sort,
         kind,
         cursor,
-    })
+    }))
 }
 
 /// A report number from the path: decimal, from 1, nothing else.
@@ -181,7 +199,9 @@ struct Row {
     title: String,
     kind: String,
     kind_label: &'static str,
+    status: String,
     status_label: &'static str,
+    date: String,
     /// The "+1" count, while the project has +1 on.
     plus_ones: Option<i64>,
 }
@@ -190,9 +210,9 @@ struct Row {
 #[template(path = "public_list.html")]
 struct ListPage<'a> {
     chrome: Chrome,
+    header: ProjectHeader,
     name: &'a str,
     base: &'a str,
-    features: bool,
     kinds: bool,
     tabs: Vec<TabLink>,
     status: &'static str,
@@ -219,6 +239,7 @@ struct ShotView {
 #[template(path = "public_report.html")]
 struct ReportPage<'a> {
     chrome: Chrome,
+    header: ProjectHeader,
     name: &'a str,
     base: &'a str,
     kinds: bool,
@@ -226,6 +247,7 @@ struct ReportPage<'a> {
     title: &'a str,
     kind: &'a str,
     kind_label: &'static str,
+    status: &'a str,
     status_label: &'static str,
     close_reason: Option<&'a str>,
     created: String,
@@ -273,30 +295,21 @@ pub async fn list_page(
         return response;
     }
     let plus_one = public.project.settings.plus_one_enabled;
-    let Some(request) = parse_list(&query, plus_one) else {
-        return StatusCode::BAD_REQUEST.into_response();
+    let request = match parse_list(&query, plus_one, true) {
+        Some(View::List(request)) => request,
+        Some(View::Board { sort, kind }) => return board_page(&app, &public, sort, kind).await,
+        None => return StatusCode::BAD_REQUEST.into_response(),
     };
     let (page, kinds) = match page_of(&app, public.project.id, &request).await {
         Ok(found) => found,
         Err(failure) => return server_error(&failure),
     };
-    let rows = page
-        .items
-        .into_iter()
-        .map(|report| Row {
-            kind_label: kind_label(&report.kind),
-            status_label: status_label(&report.status, &report.kind),
-            number: report.number,
-            title: report.title,
-            kind: report.kind,
-            plus_ones: report.plus_one_count,
-        })
-        .collect();
+    let rows = page.items.into_iter().map(row_of).collect();
     html(&ListPage {
-        chrome: Chrome::new(),
+        chrome: Chrome::themed(public.project.settings.theme.as_str()),
+        header: public.header(None),
         name: &public.project.settings.name,
         base: &public.base,
-        features: public.project.settings.features_enabled,
         kinds,
         tabs: Tab::ALL
             .iter()
@@ -313,6 +326,104 @@ pub async fn list_page(
         rows,
         next: page.next,
     })
+}
+
+/// A column of the public board.
+struct BoardColumn {
+    status: &'static str,
+    label: &'static str,
+    count: i64,
+    rows: Vec<Row>,
+    more: bool,
+}
+
+#[derive(Template)]
+#[template(path = "public_board.html")]
+struct BoardPage<'a> {
+    chrome: Chrome,
+    header: ProjectHeader,
+    name: &'a str,
+    base: &'a str,
+    kinds: bool,
+    kind: Option<&'static str>,
+    sorts: bool,
+    wanted: bool,
+    columns: Vec<BoardColumn>,
+}
+
+/// The board order: what is open, being worked on, done, and declined.
+const BOARD: [Tab; 4] = [Tab::Open, Tab::InProgress, Tab::Fixed, Tab::Closed];
+
+/// `GET /` without a status (report-board: Public board): each column the first page of
+/// its tab, so the board and the tabs agree.
+async fn board_page(
+    app: &AppState,
+    public: &Public,
+    sort: Sort,
+    kind: Option<&'static str>,
+) -> Response {
+    let project_id = public.project.id;
+    let read = app
+        .db
+        .read(move |conn| {
+            let pages = BOARD
+                .iter()
+                .map(|&tab| {
+                    let sort = match tab {
+                        Tab::Open | Tab::InProgress => sort,
+                        _ => Sort::Newest,
+                    };
+                    public::list(conn, project_id, tab, sort, kind, None)
+                })
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            let counts = public::counts(conn, project_id, kind)?;
+            Ok::<_, rusqlite::Error>((pages, counts, public::shows_kinds(conn, project_id)?))
+        })
+        .await
+        .map_err(DbFailure::from);
+    let (pages, counts, kinds) = match read {
+        Ok(read) => read,
+        Err(failure) => return server_error(&failure),
+    };
+    let columns = BOARD
+        .iter()
+        .zip(pages)
+        .map(|(&tab, page)| BoardColumn {
+            status: tab.as_str(),
+            label: tab_label(tab, kinds),
+            count: counts
+                .iter()
+                .find(|(t, _)| *t == tab)
+                .map_or(0, |(_, n)| *n),
+            more: page.next.is_some(),
+            rows: page.items.into_iter().map(row_of).collect(),
+        })
+        .collect();
+    html(&BoardPage {
+        chrome: Chrome::themed(public.project.settings.theme.as_str()),
+        header: public.header(None),
+        name: &public.project.settings.name,
+        base: &public.base,
+        kinds,
+        kind,
+        sorts: public.project.settings.plus_one_enabled,
+        wanted: sort == Sort::Wanted,
+        columns,
+    })
+}
+
+/// A report as lists and the board show it.
+fn row_of(report: PublicReport) -> Row {
+    Row {
+        kind_label: kind_label(&report.kind),
+        status_label: status_label(&report.status, &report.kind),
+        date: format_date(report.created_at),
+        number: report.number,
+        title: report.title,
+        kind: report.kind,
+        status: report.status,
+        plus_ones: report.plus_one_count,
+    }
 }
 
 /// `GET /r/{n}`.
@@ -373,7 +484,8 @@ pub(crate) async fn report_response(
         None
     };
     let mut response = html(&ReportPage {
-        chrome: Chrome::new(),
+        chrome: Chrome::themed(public.project.settings.theme.as_str()),
+        header: public.header(Some(report.number)),
         name: &public.project.settings.name,
         base: &public.base,
         kinds,
@@ -381,6 +493,7 @@ pub(crate) async fn report_response(
         title: &report.title,
         kind: &report.kind,
         kind_label: kind_label(&report.kind),
+        status: &report.status,
         status_label: status_label(&report.status, &report.kind),
         close_reason: report.close_reason.as_deref(),
         created: format_date(report.created_at),
@@ -480,7 +593,9 @@ pub async fn list_json(
         Ok(None) => return StatusCode::NOT_FOUND.into_response(),
         Err(failure) => return server_error(&failure),
     };
-    let Some(request) = parse_list(&query, public.project.settings.plus_one_enabled) else {
+    let Some(View::List(request)) =
+        parse_list(&query, public.project.settings.plus_one_enabled, false)
+    else {
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_field",

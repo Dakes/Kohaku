@@ -299,7 +299,7 @@ async fn link_holder_races_or_replays() {
     let path = path_of(&stdout);
     // A maintainer need not enroll: no QR code.
     let page = body_text(harness.get(MAIN_HOST, &path).await).await;
-    assert!(page.contains("Set up your account") && !page.contains("<svg"));
+    assert!(page.contains("Set up your account") && !page.contains("class=\"qr\""));
 
     let (first, second) = tokio::join!(
         post_link(&harness, &path, "first new password", ""),
@@ -520,7 +520,7 @@ async fn granted_project_deleted_before_acceptance() {
     invite(&harness, &browser, "new@example.org", &[a, b]).await;
     let path = invitation_link(&harness, "new@example.org").await;
     let page = body_text(harness.get(MAIN_HOST, &path).await).await;
-    assert!(page.contains("Accept the invitation") && !page.contains("<svg"));
+    assert!(page.contains("Accept the invitation") && !page.contains("class=\"qr\""));
     harness
         .exec("DELETE FROM projects WHERE id = ?1", vec![b.into()])
         .await;
@@ -564,7 +564,10 @@ async fn granted_project_deleted_before_acceptance() {
     assert_eq!(response.status(), 303);
     new.csrf = csrf_of(&body_text(harness.get_as(&new, "/admin").await).await);
     let home = body_text(harness.get_as(&new, "/admin").await).await;
-    assert!(home.contains(">ALPHA</a> (alpha)") && !home.contains("beta"));
+    assert!(
+        home.contains(">ALPHA</a></h2>") && !home.contains("beta"),
+        "{home}"
+    );
     // Used: the link is dead and no second account appears.
     let (_, again) = post_link(&harness, &path, "another long password", "").await;
     assert!(again.contains("Link invalid or expired"));
@@ -738,7 +741,10 @@ async fn maintainer_probes_an_ungranted_project() {
     let admin_probe = harness.get_as(&admin_browser, "/admin/p/b/probe").await;
     assert_eq!(body_text(admin_probe).await, format!("project {b} b"));
     let home = body_text(harness.get_as(&browser, "/admin").await).await;
-    assert!(home.contains(">A</a> (a)") && !home.contains("(b)"));
+    assert!(
+        home.contains("href=\"/admin/p/a\"") && !home.contains("/admin/p/b"),
+        "{home}"
+    );
 
     // Grant revoked mid-session: the next request gets 404.
     let response = harness

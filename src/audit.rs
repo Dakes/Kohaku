@@ -63,6 +63,7 @@ pub enum Action {
     UserNotify,
     ReportEraseContact,
     ScreenshotDelete,
+    ReportPriority,
 }
 
 impl Action {
@@ -102,6 +103,7 @@ impl Action {
         Action::UserNotify,
         Action::ReportEraseContact,
         Action::ScreenshotDelete,
+        Action::ReportPriority,
     ];
 
     pub fn identifier(self) -> &'static str {
@@ -141,6 +143,7 @@ impl Action {
             Action::UserNotify => "user.notify",
             Action::ReportEraseContact => "report.erase_contact",
             Action::ScreenshotDelete => "screenshot.delete",
+            Action::ReportPriority => "report.priority",
         }
     }
 }

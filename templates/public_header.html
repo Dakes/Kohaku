@@ -1,0 +1,9 @@
+<header class="topbar">
+<a class="brand" href="{{ header.home }}">{% include "icons/kohaku.svg" %}<span class="brand-name">{{ header.name }}</span></a>
+<span class="spacer"></span>
+{%- if let Some(manage) = header.manage %}
+<a class="btn btn-quiet btn-sm" href="{{ manage }}" title="Maintainers: open this in the admin area" aria-label="Manage in the admin area">{% include "icons/settings.svg" %}<span class="hide-narrow">Manage</span></a>
+{%- endif %}
+<span class="hide-narrow">{% include "appearance.html" %}</span>
+<a class="btn btn-primary btn-sm" href="{{ header.new }}">{% include "icons/plus.svg" %}{% if header.features %}New report{% else %}Report a bug{% endif %}</a>
+</header>

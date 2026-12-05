@@ -11,7 +11,7 @@ use axum::{Extension, Form};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Deserialize;
 
-use super::Nav;
+use super::{Nav, Section};
 use crate::audit::Actor;
 use crate::auth::access::ProjectAccess;
 use crate::auth::session::SessionUser;
@@ -19,12 +19,12 @@ use crate::db::migrate::DbFailure;
 use crate::http::errors::OwnBody;
 use crate::markdown::{Html, Links, render_html};
 use crate::pages::{Chrome, html};
+use crate::reports::board::{self, Priority};
 use crate::reports::moderate::{
     self, ActionError, BULK_MAX, Selection, Status, Transition, parse_close_reason, parse_note,
 };
 use crate::reports::{Kind, parse_body, parse_title};
 use crate::routing::AppState;
-use crate::routing::urls::Urls;
 use crate::screenshots::store::{self as screenshots, Shot};
 use crate::time::format_date;
 
@@ -75,6 +75,13 @@ fn report_path(access: &ProjectAccess, number: i64) -> String {
     format!("/admin/p/{}/r/{number}", access.slug)
 }
 
+fn board_path(access: &ProjectAccess, kind: Option<&str>) -> String {
+    match kind {
+        Some(kind) => format!("/admin/p/{}?kind={kind}", access.slug),
+        None => format!("/admin/p/{}", access.slug),
+    }
+}
+
 fn kind_label(kind: &str) -> &'static str {
     match kind {
         "feature" => "Feature",
@@ -116,15 +123,51 @@ struct ListPage {
     pending: bool,
     rows: Vec<Row>,
     status: &'static str,
+    kind: Option<&'static str>,
     /// The last number shown, when older reports follow.
     older: Option<i64>,
 }
 
-#[derive(Deserialize)]
-pub struct ListQuery {
-    status: Option<String>,
-    /// Show reports numbered below this one: the next page.
-    before: Option<String>,
+/// What `/admin/p/{slug}` shows: the board, or one status as a list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum View {
+    Board(Option<&'static str>),
+    /// A status, the number the page continues below, and a kind filter.
+    List(Status, i64, Option<&'static str>),
+}
+
+/// `status`, `before` and `kind`, each at most once and nothing else; `before` only on a
+/// list. `None` answers 400.
+fn parse_view(fields: &[(String, String)]) -> Option<View> {
+    let (mut status, mut before, mut kind) = (None, None, None);
+    for (name, value) in fields {
+        let slot = match name.as_str() {
+            "status" => &mut status,
+            "before" => &mut before,
+            "kind" => &mut kind,
+            _ => return None,
+        };
+        if slot.replace(value.as_str()).is_some() {
+            return None;
+        }
+    }
+    let kind = match kind {
+        None => None,
+        Some("bug") => Some("bug"),
+        Some("feature") => Some("feature"),
+        Some(_) => return None,
+    };
+    match (status, before) {
+        (None, None) => Some(View::Board(kind)),
+        (None, Some(_)) => None,
+        (Some(status), before) => {
+            let before = match before {
+                None => i64::MAX,
+                Some(text) => parse_id(text)?,
+            };
+            Some(View::List(Status::parse(status)?, before, kind))
+        }
+    }
 }
 
 /// The project's name and custom domain.
@@ -136,27 +179,30 @@ fn project_info(conn: &Connection, id: i64) -> rusqlite::Result<(String, Option<
     )
 }
 
-/// `GET /admin/p/{slug}?status=…`: pending first.
+/// `GET /admin/p/{slug}`: the board; with `?status=…` that status as a list.
 pub async fn list(
     State(app): State<AppState>,
     Extension(user): Extension<SessionUser>,
     Extension(access): Extension<ProjectAccess>,
-    Query(query): Query<ListQuery>,
+    Query(query): Query<Vec<(String, String)>>,
 ) -> Response {
-    let status = match query.status.as_deref() {
-        None => Status::Pending,
-        Some(text) => match Status::parse(text) {
-            Some(status) => status,
-            None => return StatusCode::BAD_REQUEST.into_response(),
-        },
-    };
-    let before = match query.before.as_deref() {
-        None => i64::MAX,
-        Some(text) => match parse_id(text) {
-            Some(number) => number,
-            None => return StatusCode::BAD_REQUEST.into_response(),
-        },
-    };
+    match parse_view(&query) {
+        Some(View::Board(kind)) => board_page(&app, &user, &access, kind).await,
+        Some(View::List(status, before, kind)) => {
+            list_page(&app, &user, &access, status, before, kind).await
+        }
+        None => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+async fn list_page(
+    app: &AppState,
+    user: &SessionUser,
+    access: &ProjectAccess,
+    status: Status,
+    before: i64,
+    kind: Option<&'static str>,
+) -> Response {
     let project_id = access.project_id;
     let read = app
         .db
@@ -166,8 +212,9 @@ pub async fn list(
                 .iter()
                 .map(|s| {
                     conn.query_row(
-                        "SELECT count(*) FROM reports WHERE project_id = ?1 AND status = ?2",
-                        params![project_id, s.as_str()],
+                        "SELECT count(*) FROM reports
+                         WHERE project_id = ?1 AND status = ?2 AND (?3 IS NULL OR kind = ?3)",
+                        params![project_id, s.as_str(), kind],
                         |row| row.get(0),
                     )
                 })
@@ -176,10 +223,11 @@ pub async fn list(
                 .prepare(
                     "SELECT number, title, kind, created_at FROM reports
                      WHERE project_id = ?1 AND status = ?2 AND number < ?4
+                       AND (?5 IS NULL OR kind = ?5)
                      ORDER BY number DESC LIMIT ?3",
                 )?
                 .query_map(
-                    params![project_id, status.as_str(), LIST_MAX + 1, before],
+                    params![project_id, status.as_str(), LIST_MAX + 1, before, kind],
                     |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
                 )?
                 .collect::<rusqlite::Result<_>>()?;
@@ -193,13 +241,14 @@ pub async fn list(
     let more = rows.len() > usize::try_from(LIST_MAX).expect("small");
     rows.truncate(usize::try_from(LIST_MAX).expect("small"));
     let older = more.then(|| rows.last().map(|row| row.0)).flatten();
-    let public_url = match host {
-        Some(host) => format!("{}/", Urls::project_origin(&host)),
-        None => format!("/p/{}/", access.slug),
+    let public_url = crate::projects::public_home(&access.slug, host.as_deref());
+    let nav = match Nav::load(app, user, Section::Project, Some(&access.slug)).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
     };
     html(&ListPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(&user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
         name,
         slug: access.slug.clone(),
         public_url,
@@ -225,38 +274,273 @@ pub async fn list(
             })
             .collect(),
         status: status.as_str(),
+        kind,
         older,
     })
 }
 
-/// A status button of the report page.
+/// A move a board card offers: a status button (or the close form) shown only on cards
+/// whose status allows it, so the board's script can re-show them after a move.
+struct BoardMove {
+    label: &'static str,
+    /// The route after `/r/{n}/`: approve, reject or status.
+    path: &'static str,
+    to: Option<&'static str>,
+    /// The column the card ends in; empty when it leaves the board.
+    column: &'static str,
+    /// The statuses it moves from, space-separated, from the transition table.
+    from: String,
+    danger: bool,
+}
+
+impl BoardMove {
+    fn allows(&self, status: &str) -> bool {
+        self.from.split(' ').any(|s| s == status)
+    }
+}
+
+/// Every move of the board, the close move last (it has its own form, for the reason).
+fn board_moves() -> Vec<BoardMove> {
+    let from = |transition: Transition| -> String {
+        let statuses: Vec<&str> = transition
+            .allowed_from()
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+        statuses.join(" ")
+    };
+    let step = |label, path, to, column, transition, danger| BoardMove {
+        label,
+        path,
+        to,
+        column,
+        from: from(transition),
+        danger,
+    };
+    vec![
+        step(
+            "Approve",
+            "approve",
+            None,
+            "open",
+            Transition::Approve,
+            false,
+        ),
+        step(
+            "Start work",
+            "status",
+            Some("in_progress"),
+            "in_progress",
+            Transition::Move(Status::InProgress, None),
+            false,
+        ),
+        step(
+            "Mark fixed or implemented",
+            "status",
+            Some("fixed"),
+            "fixed",
+            Transition::Move(Status::Fixed, None),
+            false,
+        ),
+        step(
+            "Move to open",
+            "status",
+            Some("open"),
+            "open",
+            Transition::Move(Status::Open, None),
+            false,
+        ),
+        step(
+            "Hide",
+            "status",
+            Some("hidden"),
+            "",
+            Transition::Hide,
+            false,
+        ),
+        step(
+            "Reject as spam",
+            "reject",
+            None,
+            "",
+            Transition::Reject,
+            true,
+        ),
+        step(
+            "Close",
+            "status",
+            Some("closed"),
+            "closed",
+            Transition::Move(Status::Closed, None),
+            false,
+        ),
+    ]
+}
+
+/// A card as the board shows it.
+struct TicketView {
+    number: i64,
+    title: String,
+    kind: String,
+    kind_label: &'static str,
+    priority: Priority,
+    /// The "+1" count, while the project has +1 on and it is above 0.
+    plus_ones: Option<i64>,
+    screenshots: i64,
+    age: String,
+}
+
+struct BoardColumn {
+    status: &'static str,
+    label: &'static str,
+    count: i64,
+    tickets: Vec<TicketView>,
+    more: bool,
+}
+
+#[derive(Template)]
+#[template(path = "admin_board.html")]
+struct BoardPage {
+    chrome: Chrome,
+    nav: Nav,
+    name: String,
+    slug: String,
+    public_url: String,
+    kind: Option<&'static str>,
+    columns: Vec<BoardColumn>,
+    spam: i64,
+    hidden: i64,
+    moves: Vec<BoardMove>,
+    priorities: [Priority; 5],
+    board_script: &'static str,
+}
+
+/// How long ago, for a card: minutes, hours or days, then the date.
+fn age(now: i64, then: i64) -> String {
+    let seconds = (now - then).max(0);
+    match seconds {
+        0..3_600 => format!("{} min", seconds / 60),
+        3_600..86_400 => format!("{} h", seconds / 3_600),
+        86_400..5_184_000 => format!("{} d", seconds / 86_400),
+        _ => format_date(then),
+    }
+}
+
+/// The board (report-board: Maintainer board).
+async fn board_page(
+    app: &AppState,
+    user: &SessionUser,
+    access: &ProjectAccess,
+    kind: Option<&'static str>,
+) -> Response {
+    let project_id = access.project_id;
+    let read = app
+        .db
+        .read(move |conn| {
+            let project = crate::projects::get(conn, project_id)?;
+            let columns = board::columns(conn, project_id, kind)?;
+            let counts = board::counts(conn, project_id, kind)?;
+            Ok::<_, rusqlite::Error>((project, columns, counts))
+        })
+        .await;
+    let (project, columns, counts) = match read {
+        Ok((Some(project), columns, counts)) => (project, columns, counts),
+        Ok((None, _, _)) => return StatusCode::NOT_FOUND.into_response(),
+        Err(error) => return server_error(&error.into()),
+    };
+    let nav = match Nav::load(app, user, Section::Project, Some(&access.slug)).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
+    let count_of = |status: Status| {
+        counts
+            .iter()
+            .find(|(s, _)| *s == status)
+            .map_or(0, |(_, n)| *n)
+    };
+    let (now, plus_one) = (app.clock.unix(), project.settings.plus_one_enabled);
+    html(&BoardPage {
+        chrome: Chrome::themed(nav.theme()),
+        nav,
+        public_url: project.public_home(),
+        name: project.settings.name,
+        slug: access.slug.clone(),
+        kind,
+        columns: columns
+            .into_iter()
+            .map(|column| BoardColumn {
+                status: column.status.as_str(),
+                label: column.status.label(),
+                count: count_of(column.status),
+                more: column.more,
+                tickets: column
+                    .tickets
+                    .into_iter()
+                    .map(|ticket| TicketView {
+                        kind_label: kind_label(&ticket.kind),
+                        number: ticket.number,
+                        title: ticket.title,
+                        kind: ticket.kind,
+                        priority: ticket.priority,
+                        plus_ones: (plus_one && ticket.plus_one_count > 0)
+                            .then_some(ticket.plus_one_count),
+                        screenshots: ticket.screenshots,
+                        age: age(now, ticket.created_at),
+                    })
+                    .collect(),
+            })
+            .collect(),
+        spam: count_of(Status::Spam),
+        hidden: count_of(Status::Hidden),
+        moves: board_moves(),
+        priorities: Priority::ALL,
+        board_script: crate::assets::path("board.js"),
+    })
+}
+
+/// A status button of the report page, with its button class.
 struct ActionButton {
     label: &'static str,
     path: &'static str,
     to: Option<&'static str>,
+    style: &'static str,
 }
 
+/// The status buttons of a report: the usual next step primary, spam rejection danger,
+/// hiding quiet.
 fn actions_for(status: Status) -> Vec<ActionButton> {
-    let button = |label, path, to| ActionButton { label, path, to };
+    let button = |label, path, to, style| ActionButton {
+        label,
+        path,
+        to,
+        style,
+    };
     let mut actions = match status {
         Status::Pending => vec![
-            button("Approve", "approve", None),
-            button("Reject as spam", "reject", None),
+            button("Approve", "approve", None, "btn-primary"),
+            button("Reject as spam", "reject", None, "btn-danger"),
         ],
         Status::Open => vec![
-            button("Start work", "status", Some("in_progress")),
-            button("Mark fixed or implemented", "status", Some("fixed")),
+            button("Start work", "status", Some("in_progress"), "btn-primary"),
+            button("Mark fixed or implemented", "status", Some("fixed"), ""),
         ],
         Status::InProgress => vec![
-            button("Back to open", "status", Some("open")),
-            button("Mark fixed or implemented", "status", Some("fixed")),
+            button(
+                "Mark fixed or implemented",
+                "status",
+                Some("fixed"),
+                "btn-primary",
+            ),
+            button("Back to open", "status", Some("open"), ""),
         ],
-        Status::Fixed | Status::Closed => vec![button("Reopen", "status", Some("open"))],
+        Status::Fixed | Status::Closed => {
+            vec![button("Reopen", "status", Some("open"), "btn-primary")]
+        }
         Status::Spam => Vec::new(),
-        Status::Hidden => vec![button("Unhide", "status", Some("unhide"))],
+        Status::Hidden => vec![button("Unhide", "status", Some("unhide"), "btn-primary")],
     };
     if status != Status::Hidden {
-        actions.push(button("Hide", "status", Some("hidden")));
+        actions.push(button("Hide", "status", Some("hidden"), "btn-quiet"));
     }
     actions
 }
@@ -293,6 +577,10 @@ struct ReportPage {
     has_contact: bool,
     /// URL ids of the report's screenshots, with their sizes.
     screenshots: Vec<Shot>,
+    /// The report's public page, while it is public.
+    public_url: Option<String>,
+    priority: Priority,
+    priorities: [Priority; 5],
 }
 
 /// A report as the maintainer page reads it.
@@ -303,9 +591,11 @@ struct Stored {
     status: Status,
     close_reason: Option<String>,
     created_at: i64,
+    priority: Priority,
     notes: Vec<(i64, String)>,
     from_source: i64,
     project_name: String,
+    public_host: Option<String>,
     has_contact: bool,
     screenshots: Vec<Shot>,
 }
@@ -317,8 +607,8 @@ fn read_report(
 ) -> rusqlite::Result<Option<Stored>> {
     let found = conn
         .query_row(
-            "SELECT id, title, body, kind, status, close_reason, created_at FROM reports
-             WHERE project_id = ?1 AND number = ?2",
+            "SELECT id, title, body, kind, status, close_reason, created_at, priority
+             FROM reports WHERE project_id = ?1 AND number = ?2",
             params![project_id, number],
             |row| {
                 let status: String = row.get(4)?;
@@ -331,9 +621,11 @@ fn read_report(
                         status: Status::parse(&status).expect("a stored status"),
                         close_reason: row.get(5)?,
                         created_at: row.get(6)?,
+                        priority: Priority::from_stored(row.get(7)?),
                         notes: Vec::new(),
                         from_source: 0,
                         project_name: String::new(),
+                        public_host: None,
                         has_contact: false,
                         screenshots: Vec::new(),
                     },
@@ -349,7 +641,7 @@ fn read_report(
         .query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
     stored.from_source = moderate::pending_from_same_source(conn, project_id, number)?;
-    stored.project_name = project_info(conn, project_id)?.0;
+    (stored.project_name, stored.public_host) = project_info(conn, project_id)?;
     stored.has_contact = crate::verify::has_contact(conn, id)?;
     stored.screenshots = screenshots::list(conn, project_id, number)?;
     Ok(Some(stored))
@@ -397,9 +689,20 @@ async fn report_page(
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     let status = stored.status;
+    let nav = match Nav::load(app, user, Section::Project, Some(&access.slug)).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
+    let public_url = status.is_public().then(|| {
+        let home = crate::projects::public_home(&access.slug, stored.public_host.as_deref());
+        format!("{}r/{number}", home)
+    });
     let mut response = html(&ReportPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
+        public_url,
+        priority: stored.priority,
+        priorities: Priority::ALL,
         name: stored.project_name,
         slug: access.slug.clone(),
         number,
@@ -496,6 +799,69 @@ pub async fn delete_screenshot(
     .await
 }
 
+/// Where a successful move answers (report-board: Moving cards).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Back {
+    /// `303` to the report page: the default.
+    Report,
+    /// `303` to the board, keeping its kind filter.
+    Board(Option<&'static str>),
+    /// `204`: the board's script moved the card already.
+    Nothing,
+}
+
+/// The fields of a move's form: each of `names` (and the `csrf` the guard checked) at
+/// most once, nothing else; `None` answers 400 (report-board: Priority, Moving cards).
+fn move_fields<'a>(pairs: &'a [(String, String)], names: &[&str]) -> Option<MoveFields<'a>> {
+    let mut found: Vec<(&str, &str)> = Vec::new();
+    for (name, value) in pairs {
+        let name = name.as_str();
+        let known = name == "csrf" || names.contains(&name);
+        if !known || found.iter().any(|(n, _)| *n == name) {
+            return None;
+        }
+        found.push((name, value.as_str()));
+    }
+    Some(MoveFields(found))
+}
+
+struct MoveFields<'a>(Vec<(&'a str, &'a str)>);
+
+impl MoveFields<'_> {
+    /// A field's value; empty when absent.
+    fn get(&self, name: &str) -> &str {
+        self.0
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map_or("", |(_, v)| v)
+    }
+
+    /// `back`: only `report`, `board` and `none`, empty meaning `report`; `kind` (bug or
+    /// feature) only with `board`.
+    fn back(&self) -> Option<Back> {
+        let kind = match self.get("kind") {
+            "" => None,
+            "bug" => Some("bug"),
+            "feature" => Some("feature"),
+            _ => return None,
+        };
+        match (self.get("back"), kind) {
+            ("" | "report", None) => Some(Back::Report),
+            ("board", kind) => Some(Back::Board(kind)),
+            ("none", None) => Some(Back::Nothing),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Template)]
+#[template(path = "refused.html")]
+struct RefusedPage {
+    chrome: Chrome,
+    back: String,
+    label: &'static str,
+}
+
 /// Runs `work` in one write transaction and answers: `303` to the report page, 404, 409
 /// or the page again with the message.
 async fn act<F>(
@@ -510,15 +876,51 @@ where
         + Send
         + 'static,
 {
+    act_to(app, user, access, number, Back::Report, work).await
+}
+
+/// [`act`], answering a success as `back` asks.
+async fn act_to<F>(
+    app: &AppState,
+    user: &SessionUser,
+    access: &ProjectAccess,
+    number: i64,
+    back: Back,
+    work: F,
+) -> Response
+where
+    F: FnOnce(&rusqlite::Transaction<'_>, i64, Actor, i64) -> Result<(), ActionError>
+        + Send
+        + 'static,
+{
     let (project_id, actor, now) = (access.project_id, actor(user), app.clock.unix());
     let done = app
         .db
         .write(move |tx| work(tx, project_id, actor, now))
         .await;
     match done {
-        Ok(()) => see_other(report_path(access, number)),
+        Ok(()) => match back {
+            Back::Report => see_other(report_path(access, number)),
+            Back::Board(kind) => see_other(board_path(access, kind)),
+            Back::Nothing => StatusCode::NO_CONTENT.into_response(),
+        },
         Err(ActionError::NotFound) => StatusCode::NOT_FOUND.into_response(),
-        Err(ActionError::Conflict) => StatusCode::CONFLICT.into_response(),
+        // Without the board's script the maintainer sees this page: give a way back.
+        Err(ActionError::Conflict) => {
+            let (back, label) = match back {
+                Back::Nothing => return StatusCode::CONFLICT.into_response(),
+                Back::Report => (report_path(access, number), "Back to the report"),
+                Back::Board(kind) => (board_path(access, kind), "Back to the board"),
+            };
+            let mut response = html(&RefusedPage {
+                chrome: Chrome::new(),
+                back,
+                label,
+            });
+            *response.status_mut() = StatusCode::CONFLICT;
+            response.extensions_mut().insert(OwnBody);
+            response
+        }
         Err(ActionError::Invalid(message)) => {
             report_page(app, user, access, number, Some(message)).await
         }
@@ -541,12 +943,16 @@ pub async fn approve(
     Extension(user): Extension<SessionUser>,
     Extension(access): Extension<ProjectAccess>,
     Path(path): Path<Vec<(String, String)>>,
+    Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
     let Some(number) = number_of(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let Some(back) = move_fields(&pairs, &["back", "kind"]).and_then(|f| f.back()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
     let mailing = mailing(&app);
-    act(&app, &user, &access, number, move |tx, p, a, now| {
+    act_to(&app, &user, &access, number, back, move |tx, p, a, now| {
         moderate::transition(tx, &mailing, p, number, &Transition::Approve, a, now)
     })
     .await
@@ -558,23 +964,19 @@ pub async fn reject(
     Extension(user): Extension<SessionUser>,
     Extension(access): Extension<ProjectAccess>,
     Path(path): Path<Vec<(String, String)>>,
+    Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
     let Some(number) = number_of(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let Some(back) = move_fields(&pairs, &["back", "kind"]).and_then(|f| f.back()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
     let mailing = mailing(&app);
-    act(&app, &user, &access, number, move |tx, p, a, now| {
+    act_to(&app, &user, &access, number, back, move |tx, p, a, now| {
         moderate::transition(tx, &mailing, p, number, &Transition::Reject, a, now)
     })
     .await
-}
-
-#[derive(Deserialize)]
-pub struct StatusForm {
-    #[serde(default)]
-    to: String,
-    #[serde(default)]
-    reason: String,
 }
 
 /// `POST …/status`: `to` = open, in_progress, fixed, closed (with `reason`), hidden or
@@ -584,15 +986,21 @@ pub async fn change_status(
     Extension(user): Extension<SessionUser>,
     Extension(access): Extension<ProjectAccess>,
     Path(path): Path<Vec<(String, String)>>,
-    Form(form): Form<StatusForm>,
+    Form(pairs): Form<Vec<(String, String)>>,
 ) -> Response {
     let Some(number) = number_of(&path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let transition = match form.to.as_str() {
+    let Some(form) = move_fields(&pairs, &["to", "reason", "back", "kind"]) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let Some(back) = form.back() else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let transition = match form.get("to") {
         "hidden" => Transition::Hide,
         "unhide" => Transition::Unhide,
-        "closed" => match parse_close_reason(&form.reason) {
+        "closed" => match parse_close_reason(form.get("reason")) {
             Ok(reason) => Transition::Move(Status::Closed, Some(reason)),
             Err(message) => return report_page(&app, &user, &access, number, Some(message)).await,
         },
@@ -602,8 +1010,31 @@ pub async fn change_status(
         },
     };
     let mailing = mailing(&app);
-    act(&app, &user, &access, number, move |tx, p, a, now| {
+    act_to(&app, &user, &access, number, back, move |tx, p, a, now| {
         moderate::transition(tx, &mailing, p, number, &transition, a, now)
+    })
+    .await
+}
+
+/// `POST …/priority`: none, low, medium, high or urgent (report-board: Priority).
+pub async fn set_priority(
+    State(app): State<AppState>,
+    Extension(user): Extension<SessionUser>,
+    Extension(access): Extension<ProjectAccess>,
+    Path(path): Path<Vec<(String, String)>>,
+    Form(pairs): Form<Vec<(String, String)>>,
+) -> Response {
+    let Some(number) = number_of(&path) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let Some(form) = move_fields(&pairs, &["priority", "back", "kind"]) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let (Some(priority), Some(back)) = (Priority::parse(form.get("priority")), form.back()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    act_to(&app, &user, &access, number, back, move |tx, p, a, now| {
+        board::set_priority(tx, p, number, priority, a, now)
     })
     .await
 }
@@ -845,9 +1276,13 @@ pub async fn bulk_confirm(
         Selection::SourceOf(number) => (vec![*number], "All pending from this report's network"),
         Selection::All => (Vec::new(), "All pending reports of the project"),
     };
+    let nav = match Nav::load(&app, &user, Section::Project, Some(&access.slug)).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     html(&BulkPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(&user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
         slug: access.slug.clone(),
         action,
         description,

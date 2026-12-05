@@ -1,9 +1,15 @@
 {% extends "admin_base.html" %}
 {% block title %}Audit log{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li aria-current="page">Audit log</li></ol></nav>
+<div class="page-head">
+<div>
 <h1>Audit log</h1>
-<p>Every change by the admin, maintainers and the command line, newest first, kept for a year. Accounts and projects are shown as they are now.</p>
-<form method="get" action="/admin/audit" class="inline">
+<p class="lead">Every change by the admin, maintainers and the command line, newest first, kept for a year. Accounts and projects are shown as they are now.</p>
+</div>
+</div>
+<form method="get" action="/admin/audit" class="card toolbar filters">
+<div class="field">
 <label for="action">Action</label>
 <select id="action" name="action">
 <option value="">any</option>
@@ -11,6 +17,8 @@
 <option{% if *option == action %} selected{% endif %}>{{ option }}</option>
 {%- endfor %}
 </select>
+</div>
+<div class="field">
 <label for="target">Target</label>
 <select id="target" name="target">
 <option value="">any</option>
@@ -18,23 +26,28 @@
 <option{% if *option == target %} selected{% endif %}>{{ option }}</option>
 {%- endfor %}
 </select>
+</div>
+<div class="field">
 <label for="id">Target id</label>
 <input id="id" name="id" value="{{ id }}" inputmode="numeric" size="8" autocomplete="off">
-<button type="submit">Filter</button>
+</div>
+<button type="submit" class="btn">Filter</button>
 </form>
 {%- if entries.is_empty() %}
-<p>No entries.</p>
+<div class="empty">{% include "icons/history.svg" %}<p>No entries.</p></div>
 {%- else %}
-<table class="list">
+<div class="table-wrap">
+<table class="table">
 <thead><tr><th>#</th><th>Time</th><th>Actor</th><th>Action</th><th>Target</th></tr></thead>
 <tbody>
 {%- for entry in entries %}
-<tr><td>{{ entry.id }}</td><td>{{ entry.time }}</td><td>{{ entry.actor }}</td><td>{{ entry.action }}</td><td>{{ entry.target }}</td></tr>
+<tr><td>{{ entry.id }}</td><td class="nowrap">{{ entry.time }}</td><td>{{ entry.actor }}</td><td><code>{{ entry.action }}</code></td><td>{{ entry.target }}</td></tr>
 {%- endfor %}
 </tbody>
 </table>
+</div>
 {%- endif %}
 {%- if let Some(older) = older %}
-<p><a href="/admin/audit?action={{ action }}&amp;target={{ target }}{% if !id.is_empty() %}&amp;id={{ id }}{% endif %}&amp;cursor={{ older }}">Older</a></p>
+<div class="pager"><a class="btn" href="/admin/audit?action={{ action }}&amp;target={{ target }}{% if !id.is_empty() %}&amp;id={{ id }}{% endif %}&amp;cursor={{ older }}">Older</a></div>
 {%- endif %}
 {% endblock %}

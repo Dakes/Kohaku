@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use rusqlite::{Connection, params};
 
-use super::Nav;
+use super::{Nav, Section};
 use crate::audit::{Action, Target};
 use crate::auth::session::SessionUser;
 use crate::db::migrate::DbFailure;
@@ -194,9 +194,13 @@ pub async fn list(
     } else {
         None
     };
+    let nav = match Nav::load(&app, &user, Section::Audit, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     html(&AuditPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(&user),
+        chrome: Chrome::themed(nav.theme()),
+        nav,
         actions: Action::ALL.iter().map(|a| a.identifier()).collect(),
         targets: Target::TYPES,
         action: filter.action.unwrap_or_default(),

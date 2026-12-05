@@ -290,6 +290,34 @@ pub fn votable(conn: &Connection, project_id: i64, number: i64) -> rusqlite::Res
     .optional()
 }
 
+/// How many public reports each tab holds, optionally of one kind (report-board: Public
+/// board): counted through the public view, so private reports never show.
+pub fn counts(
+    conn: &Connection,
+    project_id: i64,
+    kind: Option<&str>,
+) -> rusqlite::Result<Vec<(Tab, i64)>> {
+    let found: Vec<(String, i64)> = conn
+        .prepare(
+            "SELECT status, count(*) FROM public_reports
+             WHERE project_id = ?1 AND (?2 IS NULL OR kind = ?2) GROUP BY status",
+        )?
+        .query_map(params![project_id, kind], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(Tab::ALL
+        .iter()
+        .map(|&tab| {
+            let count = found
+                .iter()
+                .find(|(status, _)| status == tab.as_str())
+                .map_or(0, |(_, n)| *n);
+            (tab, count)
+        })
+        .collect())
+}
+
 /// Whether the project's pages tell bugs and feature requests apart: it takes feature
 /// requests, or has a public one.
 pub fn shows_kinds(conn: &Connection, project_id: i64) -> rusqlite::Result<bool> {

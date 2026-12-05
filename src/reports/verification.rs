@@ -14,8 +14,8 @@ use serde::Deserialize;
 
 use super::pow::{Binding, PowError, PowPurpose};
 use super::submit::{
-    Public, Shown, Uploads, challenge_for, form_page, json_error, project_full, read_body, resolve,
-    server_error, uploads,
+    ProjectHeader, Public, Shown, Uploads, challenge_for, form_page, json_error, project_full,
+    read_body, resolve, server_error, uploads,
 };
 use crate::auth::password::{normalize_email, valid_email};
 use crate::db::migrate::DbFailure;
@@ -32,6 +32,7 @@ use crate::verify::{self, Checked, ID_BYTES, SendError, Verified};
 #[template(path = "verify_email.html")]
 struct EmailPage<'a> {
     chrome: Chrome,
+    header: ProjectHeader,
     name: &'a str,
     base: &'a str,
     error: Option<&'static str>,
@@ -48,6 +49,7 @@ struct EmailPage<'a> {
 #[template(path = "verify_code.html")]
 struct CodePage<'a> {
     chrome: Chrome,
+    header: ProjectHeader,
     base: &'a str,
     email: &'a str,
     verification_id: &'a str,
@@ -75,7 +77,8 @@ pub(crate) fn email_step(
     };
     let settings = &public.project.settings;
     let page = html(&EmailPage {
-        chrome: Chrome::new(),
+        chrome: Chrome::themed(public.project.settings.theme.as_str()),
+        header: public.header(None),
         name: &settings.name,
         base: &public.base,
         error: error.map(|(message, _)| message),
@@ -99,7 +102,8 @@ fn code_page(
 ) -> Response {
     with_status(
         html(&CodePage {
-            chrome: Chrome::new(),
+            chrome: Chrome::themed(public.project.settings.theme.as_str()),
+            header: public.header(None),
             base: &public.base,
             email,
             verification_id: id,

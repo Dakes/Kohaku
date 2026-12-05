@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{%- block main %}
+<main id="main" class="auth">
+<div class="gem">{% include "icons/kohaku.svg" %}</div>
+<div class="card auth-card stack">
+{% block card %}{% endblock %}
+</div>
+</main>
+{%- endblock %}

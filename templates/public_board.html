@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ name }}{% endblock %}
+{% block header %}{% include "public_header.html" %}{% endblock %}
+{% block content %}
+<div class="page-head">
+<div>
+<h1>{{ name }}</h1>
+<p class="lead">{% if header.features %}Bugs and feature requests{% else %}Bug reports{% endif %}, public once the maintainers have reviewed them.</p>
+</div>
+</div>
+<div class="toolbar">
+<nav class="tabs" aria-label="View">
+<a class="tab" href="{{ base }}/{% if let Some(kind) = kind %}?kind={{ kind }}{% endif %}" aria-current="page">{% include "icons/columns.svg" %}Board</a>
+<a class="tab" href="{{ base }}/?status=open{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">{% include "icons/list.svg" %}List</a>
+</nav>
+<div class="button-row">
+{%- if kinds %}
+<div class="chips" role="group" aria-label="Type">
+<a class="chip" href="{{ base }}/{% if wanted %}?sort=wanted{% endif %}"{% if kind.is_none() %} aria-current="page"{% endif %}>All</a>
+<a class="chip" href="{{ base }}/?kind=bug{% if wanted %}&amp;sort=wanted{% endif %}"{% if kind == Some("bug") %} aria-current="page"{% endif %}>{% include "icons/bug.svg" %}Bugs</a>
+<a class="chip" href="{{ base }}/?kind=feature{% if wanted %}&amp;sort=wanted{% endif %}"{% if kind == Some("feature") %} aria-current="page"{% endif %}>{% include "icons/lightbulb.svg" %}Feature requests</a>
+</div>
+{%- endif %}
+{%- if sorts %}
+<div class="chips" role="group" aria-label="Order">
+<span class="label">Order</span>
+<a class="chip" href="{{ base }}/{% if let Some(kind) = kind %}?kind={{ kind }}{% endif %}"{% if !wanted %} aria-current="page"{% endif %}>Newest</a>
+<a class="chip" href="{{ base }}/?sort=wanted{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}"{% if wanted %} aria-current="page"{% endif %}>{% include "icons/thumbs-up.svg" %}Most wanted</a>
+</div>
+{%- endif %}
+</div>
+</div>
+<div class="board">
+{%- for column in columns %}
+<section class="column" data-status="{{ column.status }}" aria-labelledby="column-{{ column.status }}">
+<header class="column-head"><h2 class="badge badge-dot status-{{ column.status }}" id="column-{{ column.status }}">{{ column.label }}</h2><span class="count">{{ column.count }}</span></header>
+<ol class="tickets">
+{%- for row in column.rows %}
+<li class="ticket ticket-static">
+<a class="ticket-title" href="{{ base }}/r/{{ row.number }}"><span class="num">#{{ row.number }}</span> {{ row.title }}</a>
+<div class="ticket-meta">
+{%- if kinds %}{% call m::kind(row.kind, row.kind_label) %}{% endcall %}{% endif %}
+{%- if row.status_label == "Implemented" %}{% call m::status(row.status, row.status_label) %}{% endcall %}{% endif %}
+{%- if let Some(count) = row.plus_ones %}<span class="plus-ones" title="{{ count }} people are affected">{% include "icons/thumbs-up.svg" %}+{{ count }}</span>{% endif %}
+<span class="ticket-age">{{ row.date }}</span>
+</div>
+</li>
+{%- endfor %}
+</ol>
+{%- if column.rows.is_empty() %}
+<p class="column-empty">Nothing here yet</p>
+{%- endif %}
+{%- if column.more %}
+<a class="column-more" href="{{ base }}/?status={{ column.status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">Show all {{ column.count }}</a>
+{%- endif %}
+</section>
+{%- endfor %}
+</div>
+{% endblock %}

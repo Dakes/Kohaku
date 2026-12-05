@@ -10,16 +10,14 @@ use axum::response::Response;
 use crate::logging::{Reason, Rejected};
 use crate::routing::AppState;
 
-/// The release Content-Security-Policy.
+/// The Content-Security-Policy of every build (http-security: Exact Content Security
+/// Policy). `connect-src 'self'` lets the board post moves and the dev build poll.
 pub const RELEASE_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-    img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
+    img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; \
+    base-uri 'none'";
 
-/// The policy this build sends: a `dev` build adds exactly `connect-src 'self'`.
-pub const CSP: &str = if cfg!(feature = "dev") {
-    crate::dev::DEV_CSP
-} else {
-    RELEASE_CSP
-};
+/// The policy this build sends: the same in a `dev` build.
+pub const CSP: &str = RELEASE_CSP;
 
 /// Sent exactly once with exactly this value on every response, replacing any value
 /// a handler set.

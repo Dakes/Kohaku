@@ -1,25 +1,35 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block content %}
+{% block card %}
+<div>
 <h1>{{ heading }}</h1>
-<p>{{ intro }} Account: <strong>{{ email }}</strong>.</p>
+<p class="lead">{{ intro }} Account: <strong>{{ email }}</strong>.</p>
+</div>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<form method="post" action="{{ action }}" class="stacked">
-<label for="password">New password (at least 12 characters)</label>
+<form method="post" action="{{ action }}" class="form">
+<div class="field">
+<label for="password">New password</label>
 <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
+<p class="help">At least 12 characters.</p>
+</div>
+<div class="field">
 <label for="password_again">New password again</label>
 <input id="password_again" name="password_again" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
+</div>
 {%- if let Some(qr) = qr %}
+<hr class="divider">
 <h2>Two-factor login</h2>
-<p>This account must sign in with a code from an authenticator app, such as FreeOTP+.
+<p class="help">This account must sign in with a code from an authenticator app, such as FreeOTP+.
 Scan this code with the app, or type the key into it by hand.</p>
 {% include "qr_code.html" %}
 <p>Key: <code class="secret">{{ seed }}</code></p>
+<div class="field">
 <label for="code">Code the app shows now</label>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="6">
+</div>
 {%- endif %}
-<button type="submit">{{ submit }}</button>
+<button type="submit" class="btn btn-primary btn-full">{{ submit }}</button>
 </form>
 {% endblock %}

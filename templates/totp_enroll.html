@@ -1,18 +1,25 @@
 {% extends "admin_base.html" %}
 {% block title %}Set up two-factor login{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li><a href="/admin/account">Account</a></li><li aria-current="page">Two-factor login</li></ol></nav>
+<div class="page-narrow">
+<div class="card stack">
 <h1>Set up two-factor login</h1>
 {%- if failed %}
-<p class="error" role="alert">That code is not right. Check the time on your phone and try the current code.</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>That code is not right. Check the time on your phone and try the current code.</div></div>
 {%- endif %}
 <p>Scan this code with your authenticator app, or type the key into it by hand.</p>
 {% include "qr_code.html" %}
 <p>Key: <code class="secret">{{ seed }}</code></p>
-<form method="post" action="/admin/account/totp/confirm" class="stacked">
+<form method="post" action="/admin/account/totp/confirm" class="form">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<div class="field">
 <label for="code">Code the app shows now</label>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required maxlength="6">
-<button type="submit">Turn on two-factor login</button>
+</div>
+<div class="button-row"><button type="submit" class="btn btn-primary">Turn on two-factor login</button></div>
 </form>
-<p>Turning it on signs out every other session and replaces any recovery codes.</p>
+<p class="help">Turning it on signs out every other session and replaces any recovery codes.</p>
+</div>
+</div>
 {% endblock %}

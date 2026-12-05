@@ -118,17 +118,21 @@ fn only_dev_builds_print_mail() {
     assert!(module.contains("#[cfg(feature = \"dev\")]\npub mod dev;"));
 }
 
-/// Every template file, with its text.
+/// Every template file, the icons in subdirectories included, with its text.
 fn templates() -> Vec<(String, String)> {
-    let dir = root().join("templates");
-    let mut files: Vec<(String, String)> = fs::read_dir(&dir)
-        .expect("read templates")
-        .map(|entry| {
+    let mut files = Vec::new();
+    let mut dirs = vec![root().join("templates")];
+    while let Some(dir) = dirs.pop() {
+        for entry in fs::read_dir(&dir).expect("read templates") {
             let path = entry.expect("template entry").path();
-            let text = fs::read_to_string(&path).expect("read template");
-            (path.display().to_string(), text)
-        })
-        .collect();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let text = fs::read_to_string(&path).expect("read template");
+                files.push((path.display().to_string(), text));
+            }
+        }
+    }
     files.sort();
     files
 }

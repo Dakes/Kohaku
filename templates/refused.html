@@ -1,0 +1,8 @@
+{% extends "auth_base.html" %}
+{% block title %}Change refused{% endblock %}
+{% block card %}
+<h1>That change was refused</h1>
+<p>The report changed meanwhile: someone else moved it, or the move is not allowed from its
+status now. Nothing was changed.</p>
+<a class="btn btn-primary btn-full" href="{{ back }}">{{ label }}</a>
+{% endblock %}

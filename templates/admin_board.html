@@ -1,0 +1,119 @@
+{% extends "admin_base.html" %}
+{% import "macros.html" as m %}
+{% block title %}{{ name }}{% endblock %}
+{% block scripts %}
+<script src="{{ board_script }}" defer></script>
+{%- endblock %}
+{% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li aria-current="page">{{ name }}</li></ol></nav>
+<div class="page-head">
+<div>
+<h1>{{ name }}</h1>
+<p class="lead">Drag a card to move it, or use its menu. Pending reports are private until you approve them.</p>
+</div>
+<div class="page-actions">
+<a class="btn" href="{{ public_url }}">{% include "icons/external-link.svg" %}Public page</a>
+{%- if nav.admin %}
+<a class="btn btn-quiet" href="/admin/p/{{ slug }}/settings">{% include "icons/settings.svg" %}Settings</a>
+{%- endif %}
+</div>
+</div>
+<div class="toolbar">
+<nav class="tabs" aria-label="View">
+<a class="tab" href="/admin/p/{{ slug }}" aria-current="page">{% include "icons/columns.svg" %}Board</a>
+<a class="tab" href="/admin/p/{{ slug }}?status=pending{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">{% include "icons/list.svg" %}List</a>
+</nav>
+<div class="button-row">
+<div class="chips" role="group" aria-label="Type">
+<a class="chip" href="/admin/p/{{ slug }}"{% if kind.is_none() %} aria-current="page"{% endif %}>All</a>
+<a class="chip" href="/admin/p/{{ slug }}?kind=bug"{% if kind == Some("bug") %} aria-current="page"{% endif %}>{% include "icons/bug.svg" %}Bugs</a>
+<a class="chip" href="/admin/p/{{ slug }}?kind=feature"{% if kind == Some("feature") %} aria-current="page"{% endif %}>{% include "icons/lightbulb.svg" %}Feature requests</a>
+</div>
+<div class="chips">
+<a class="chip" href="/admin/p/{{ slug }}?status=spam{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">Spam <span class="count">{{ spam }}</span></a>
+<a class="chip" href="/admin/p/{{ slug }}?status=hidden{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">Hidden <span class="count">{{ hidden }}</span></a>
+</div>
+</div>
+</div>
+<div class="alert alert-error" id="board-refused" role="alert" tabindex="-1" hidden>{% include "icons/alert.svg" %}<div>That change was refused: the report changed meanwhile, or your session ended. <a href="/admin/p/{{ slug }}{% if let Some(kind) = kind %}?kind={{ kind }}{% endif %}">Reload the board</a></div></div>
+<div class="board" data-board="admin">
+{%- for column in columns %}
+<section class="column" data-status="{{ column.status }}" aria-labelledby="column-{{ column.status }}">
+<header class="column-head"><h2 class="badge badge-dot status-{{ column.status }}" id="column-{{ column.status }}">{{ column.label }}</h2><span class="count column-count">{{ column.count }}</span></header>
+<ol class="tickets">
+{%- for ticket in column.tickets %}
+<li class="ticket" id="ticket-{{ ticket.number }}" data-status="{{ column.status }}" draggable="true">
+<div class="ticket-top">
+<a class="ticket-title" href="/admin/p/{{ slug }}/r/{{ ticket.number }}" draggable="false"><span class="num">#{{ ticket.number }}</span> {{ ticket.title }}</a>
+<details class="menu menu-end ticket-menu">
+<summary class="btn btn-quiet btn-icon btn-sm" aria-label="Actions for #{{ ticket.number }}">{% include "icons/more.svg" %}</summary>
+<div class="menu-panel">
+<form method="post" action="/admin/p/{{ slug }}/r/{{ ticket.number }}/status" class="ticket-moves">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<input type="hidden" name="back" value="board">
+{%- if let Some(kind) = kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+<div class="menu-label">Move</div>
+{%- for action in moves %}{% if action.to != Some("closed") %}
+<button type="submit" class="menu-item{% if action.danger %} menu-danger{% endif %}" data-from="{{ action.from }}" data-column="{{ action.column }}"{% if action.path != "status" %} formaction="/admin/p/{{ slug }}/r/{{ ticket.number }}/{{ action.path }}"{% endif %}{% if let Some(to) = action.to %} name="to" value="{{ to }}"{% endif %}{% if !action.allows(column.status) %} hidden{% endif %}>{{ action.label }}</button>
+{%- endif %}{% endfor %}
+</form>
+{%- for action in moves %}{% if action.to == Some("closed") %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ ticket.number }}/status" class="ticket-close" data-from="{{ action.from }}" data-column="{{ action.column }}"{% if !action.allows(column.status) %} hidden{% endif %}>
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<input type="hidden" name="back" value="board">
+{%- if let Some(kind) = kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+<input type="hidden" name="to" value="closed">
+<div class="menu-sep"></div>
+<label class="menu-label" for="reason-{{ ticket.number }}">Close with a public reason</label>
+<div class="menu-row"><input id="reason-{{ ticket.number }}" name="reason" required maxlength="200" autocomplete="off" placeholder="Won't fix, duplicate…"><button type="submit" class="btn btn-sm">Close</button></div>
+</form>
+{%- endif %}{% endfor %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ ticket.number }}/priority" class="ticket-priority">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<input type="hidden" name="back" value="board">
+{%- if let Some(kind) = kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+<div class="menu-sep"></div>
+<label class="menu-label" for="priority-{{ ticket.number }}">Priority</label>
+<div class="menu-row">
+<select id="priority-{{ ticket.number }}" name="priority">
+{%- for priority in priorities %}
+<option value="{{ priority.as_str() }}"{% if *priority == ticket.priority %} selected{% endif %}>{{ priority.label() }}</option>
+{%- endfor %}
+</select>
+<button type="submit" class="btn btn-sm">Set</button>
+</div>
+</form>
+</div>
+</details>
+</div>
+<div class="ticket-meta">
+{% call m::kind(ticket.kind, ticket.kind_label) %}{% endcall %}
+<span class="priority priority-{{ ticket.priority.as_str() }}"{% if ticket.priority.is_none() %} hidden{% endif %}>{{ ticket.priority.label() }}</span>
+{%- if let Some(count) = ticket.plus_ones %}<span class="plus-ones" title="+1 votes">{% include "icons/thumbs-up.svg" %}{{ count }}</span>{% endif %}
+{%- if ticket.screenshots > 0 %}<span class="plus-ones" title="Screenshots">{% include "icons/image.svg" %}{{ ticket.screenshots }}</span>{% endif %}
+<span class="ticket-age">{{ ticket.age }}</span>
+</div>
+</li>
+{%- endfor %}
+</ol>
+<p class="column-empty">No reports</p>
+{%- if column.more %}
+<a class="column-more" href="/admin/p/{{ slug }}?status={{ column.status }}{% if let Some(kind) = kind %}&amp;kind={{ kind }}{% endif %}">Show all {{ column.count }}</a>
+{%- endif %}
+</section>
+{%- endfor %}
+</div>
+<dialog class="dialog" id="close-dialog" aria-labelledby="close-dialog-title">
+<form method="dialog" class="form">
+<h2 id="close-dialog-title">Close with a public reason</h2>
+<div class="field">
+<label for="close-reason">Reason, shown on the public page</label>
+<input id="close-reason" name="reason" required maxlength="200" autocomplete="off" placeholder="Won't fix, duplicate of #…">
+</div>
+<div class="button-row">
+<button type="submit" class="btn btn-primary" value="close">Close the report</button>
+<button type="submit" class="btn btn-quiet" value="cancel" formnovalidate>Cancel</button>
+</div>
+</form>
+</dialog>
+{% endblock %}

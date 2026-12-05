@@ -1,8 +1,11 @@
 {% extends "admin_base.html" %}
 {% block title %}Recovery codes{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li><a href="/admin/account">Account</a></li><li aria-current="page">Recovery codes</li></ol></nav>
+<div class="page-narrow">
+<div class="card stack">
 <h1>Recovery codes</h1>
-<p>{{ intro }}</p>
+<div class="alert alert-success">{% include "icons/circle-check.svg" %}<div>{{ intro }}</div></div>
 <p>Each code works once in place of an authenticator code. Store them somewhere safe
 now: this page is the only time they are shown.</p>
 <ul class="codes">
@@ -10,5 +13,7 @@ now: this page is the only time they are shown.</p>
 <li><code>{{ code }}</code></li>
 {%- endfor %}
 </ul>
-<p><a href="/admin/account">Back to the account</a></p>
+<div class="button-row"><a class="btn" href="/admin/account">{% include "icons/arrow-left.svg" %}Back to the account</a></div>
+</div>
+</div>
 {% endblock %}

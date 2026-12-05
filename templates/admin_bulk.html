@@ -1,19 +1,26 @@
 {% extends "admin_base.html" %}
 {% block title %}Reject as spam{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li><a href="/admin/p/{{ slug }}?status=pending">{% if let Some(name) = nav.project_name() %}{{ name }}{% else %}{{ slug }}{% endif %}</a></li><li aria-current="page">Reject as spam</li></ol></nav>
+<div class="page-narrow">
+<div class="card stack">
 <h1>Reject as spam</h1>
 <p>{{ description }}: <strong>{{ count }}</strong> pending report{% if count != 1 %}s{% endif %}.
 {%- if count > max %} This rejects the first {{ max }}; repeat for the rest.{% endif %}</p>
-<p>Spam stays private and is deleted after 30 days.</p>
+<p class="help">Spam stays private and is deleted after 30 days.</p>
+<div class="button-row">
 {%- if count > 0 %}
-<form method="post" action="/admin/p/{{ slug }}/bulk" class="stacked">
+<form method="post" action="/admin/p/{{ slug }}/bulk" class="inline">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
 <input type="hidden" name="action" value="{{ action }}">
 {%- for n in numbers %}
 <input type="hidden" name="n" value="{{ n }}">
 {%- endfor %}
-<button type="submit" class="danger">Reject {% if count > max %}{{ max }}{% else %}{{ count }}{% endif %} as spam</button>
+<button type="submit" class="btn btn-danger-solid">{% include "icons/trash.svg" %}Reject {% if count > max %}{{ max }}{% else %}{{ count }}{% endif %} as spam</button>
 </form>
 {%- endif %}
-<p><a href="/admin/p/{{ slug }}?status=pending">Back</a></p>
+<a class="btn btn-quiet" href="/admin/p/{{ slug }}?status=pending">Back</a>
+</div>
+</div>
+</div>
 {% endblock %}

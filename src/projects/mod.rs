@@ -30,6 +30,21 @@ pub enum Field {
     PublicHost,
     PrivacyNotice,
     SecurityContact,
+    Theme,
+}
+
+impl Field {
+    /// The form field's name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Field::Slug => "slug",
+            Field::Name => "name",
+            Field::PublicHost => "public_host",
+            Field::PrivacyNotice => "privacy_notice",
+            Field::SecurityContact => "security_contact",
+            Field::Theme => "theme",
+        }
+    }
 }
 
 /// Why a value was refused: a sentence naming its field, shown to the admin or printed
@@ -90,6 +105,83 @@ const CONTACT_CHARACTERS: Problem = problem(
     "The security contact must be one line without control, invisible or direction-changing \
      characters.",
 );
+
+const THEME_RULE: Problem = problem(Field::Theme, "Choose one of the listed themes.");
+
+/// A project's colour theme (web-ui: Project themes): a CSS theme of `static/kohaku.css`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    Amber,
+    Green,
+    Teal,
+    Blue,
+    Indigo,
+    Violet,
+    Pink,
+    Graphite,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 8] = [
+        Theme::Amber,
+        Theme::Green,
+        Theme::Teal,
+        Theme::Blue,
+        Theme::Indigo,
+        Theme::Violet,
+        Theme::Pink,
+        Theme::Graphite,
+    ];
+
+    /// The stored name, also the value of the pages' `data-theme` attribute.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Theme::Amber => "amber",
+            Theme::Green => "green",
+            Theme::Teal => "teal",
+            Theme::Blue => "blue",
+            Theme::Indigo => "indigo",
+            Theme::Violet => "violet",
+            Theme::Pink => "pink",
+            Theme::Graphite => "graphite",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::Amber => "Amber",
+            Theme::Green => "Green",
+            Theme::Teal => "Teal",
+            Theme::Blue => "Blue",
+            Theme::Indigo => "Indigo",
+            Theme::Violet => "Violet",
+            Theme::Pink => "Pink",
+            Theme::Graphite => "Graphite",
+        }
+    }
+
+    /// Exactly one of the stored names.
+    pub fn parse(text: &str) -> Result<Theme, Problem> {
+        Theme::ALL
+            .into_iter()
+            .find(|theme| theme.as_str() == text)
+            .ok_or(THEME_RULE)
+    }
+}
+
+impl rusqlite::types::ToSql for Theme {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        Ok(self.as_str().into())
+    }
+}
+
+impl rusqlite::types::FromSql for Theme {
+    fn column_result(
+        value: rusqlite::types::ValueRef<'_>,
+    ) -> rusqlite::types::FromSqlResult<Theme> {
+        Theme::parse(value.as_str()?).map_err(|_| rusqlite::types::FromSqlError::InvalidType)
+    }
+}
 
 /// `[a-z0-9][a-z0-9-]{0,39}`, exactly as given.
 pub fn parse_slug(text: &str) -> Result<String, Problem> {
@@ -172,6 +264,7 @@ pub struct Settings {
     pub plus_one_enabled: bool,
     pub privacy_notice: Option<String>,
     pub security_contact: Option<String>,
+    pub theme: Theme,
 }
 
 impl Settings {
@@ -186,6 +279,7 @@ impl Settings {
             plus_one_enabled: true,
             privacy_notice: None,
             security_contact: None,
+            theme: Theme::Amber,
         }
     }
 }
@@ -195,6 +289,21 @@ pub struct Project {
     pub id: i64,
     pub slug: String,
     pub settings: Settings,
+}
+
+/// The canonical address of a project's public home: its custom domain when it has one,
+/// else its path on the main host.
+pub fn public_home(slug: &str, host: Option<&str>) -> String {
+    match host {
+        Some(host) => format!("{}/", crate::routing::urls::Urls::project_origin(host)),
+        None => format!("/p/{slug}/"),
+    }
+}
+
+impl Project {
+    pub fn public_home(&self) -> String {
+        public_home(&self.slug, self.settings.public_host.as_deref())
+    }
 }
 
 /// Why a change was refused or failed.
@@ -229,7 +338,7 @@ impl fmt::Display for ProjectError {
 impl std::error::Error for ProjectError {}
 
 const COLUMNS: &str = "id, slug, name, public_host, screenshots_enabled, features_enabled,
-    require_email, plus_one_enabled, privacy_notice, security_contact";
+    require_email, plus_one_enabled, privacy_notice, security_contact, theme";
 
 fn project_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -244,6 +353,7 @@ fn project_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
             plus_one_enabled: row.get(7)?,
             privacy_notice: row.get(8)?,
             security_contact: row.get(9)?,
+            theme: row.get(10)?,
         },
     })
 }
@@ -320,8 +430,9 @@ pub fn create(
     }
     let id: i64 = tx.query_row(
         "INSERT INTO projects (slug, name, public_host, screenshots_enabled, features_enabled,
-             require_email, plus_one_enabled, privacy_notice, security_contact, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) RETURNING id",
+             require_email, plus_one_enabled, privacy_notice, security_contact, theme,
+             created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11) RETURNING id",
         params![
             slug,
             settings.name,
@@ -332,6 +443,7 @@ pub fn create(
             settings.plus_one_enabled,
             settings.privacy_notice,
             settings.security_contact,
+            settings.theme,
             now
         ],
         |row| row.get(0),
@@ -367,7 +479,7 @@ pub fn update(
     tx.execute(
         "UPDATE projects SET name = ?2, public_host = ?3, screenshots_enabled = ?4,
              features_enabled = ?5, require_email = ?6, plus_one_enabled = ?7,
-             privacy_notice = ?8, security_contact = ?9
+             privacy_notice = ?8, security_contact = ?9, theme = ?10
          WHERE id = ?1",
         params![
             id,
@@ -379,6 +491,7 @@ pub fn update(
             settings.plus_one_enabled,
             settings.privacy_notice,
             settings.security_contact,
+            settings.theme,
         ],
     )?;
     audit(tx, actor, Action::ProjectUpdate, Target::Project(id), now)?;

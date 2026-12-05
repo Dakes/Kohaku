@@ -1,51 +1,59 @@
 {% extends "admin_base.html" %}
 {% block title %}{{ account.email }}{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li><a href="/admin/users">Users</a></li><li aria-current="page">{{ account.email }}</li></ol></nav>
+<div class="page-head">
+<div>
 <h1>{{ account.email }}</h1>
-<p><a href="/admin/users">All users</a></p>
-<p>Role: {{ account.role }}. Two-factor login: {% if account.totp_enrolled %}on{% else %}off{% endif %}. State: {{ account.state() }}.</p>
+<div class="meta"><span class="badge">{{ account.role }}</span><span>Two-factor login {% if account.totp_enrolled %}on{% else %}off{% endif %}</span><span>{{ account.state() }}</span></div>
+</div>
+</div>
 {%- if account.role == "admin" %}
-<p>The admin works on every project and cannot be disabled here. To reset the admin's
-two-factor login, run <code>kohaku admin reset-2fa</code> on the server.</p>
+<div class="alert">{% include "icons/info.svg" %}<div>The admin works on every project and cannot be disabled here. To reset the admin's two-factor login, run <code>kohaku admin reset-2fa</code> on the server.</div></div>
 {%- else %}
+<div class="settings-grid">
+<section class="card form">
 <h2>Projects</h2>
 {%- if projects.is_empty() %}
-<p>No projects yet.</p>
+<p class="help">No projects yet.</p>
 {%- else %}
-<form method="post" action="/admin/users/{{ account.id }}/grants" class="stacked">
+<form method="post" action="/admin/users/{{ account.id }}/grants" class="form">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
 <fieldset>
 <legend>Projects they may work on</legend>
 {%- for project in projects %}
-<label><input type="checkbox" name="project" value="{{ project.id }}"{% if project.checked %} checked{% endif %}> {{ project.name }} ({{ project.slug }})</label>
+<label class="check"><input type="checkbox" name="project" value="{{ project.id }}"{% if project.checked %} checked{% endif %}> <span>{{ project.name }} <small>{{ project.slug }}</small></span></label>
 {%- endfor %}
 </fieldset>
-<button type="submit">Save the projects</button>
+<div class="button-row"><button type="submit" class="btn btn-primary">Save the projects</button></div>
 </form>
 {%- endif %}
-
+</section>
 {%- if !account.disabled %}
+<section class="card stack">
 <h2>Two-factor login</h2>
-<p>If they lost their authenticator app, reset it: this signs them out at once and
-gives you a one-hour setup link to hand them, with which they choose a new password.</p>
-<form method="post" action="/admin/users/{{ account.id }}/reset-2fa" class="stacked">
+<p class="help">If they lost their authenticator app, reset it: this signs them out at once and gives you a one-hour setup link to hand them, with which they choose a new password.</p>
+<form method="post" action="/admin/users/{{ account.id }}/reset-2fa" class="inline">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<button type="submit">Reset 2FA</button>
+<button type="submit" class="btn">Reset 2FA</button>
 </form>
+</section>
 {%- endif %}
-
+<section class="card card-danger stack">
 <h2>Access</h2>
 {%- if account.disabled %}
-<form method="post" action="/admin/users/{{ account.id }}/enable" class="stacked">
+<form method="post" action="/admin/users/{{ account.id }}/enable" class="inline">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<button type="submit">Enable the account</button>
+<button type="submit" class="btn btn-primary">Enable the account</button>
 </form>
 {%- else %}
-<p>Disabling signs them out at once, voids their links and drops their unsent mail.</p>
-<form method="post" action="/admin/users/{{ account.id }}/disable" class="stacked">
+<p class="help">Disabling signs them out at once, voids their links and drops their unsent mail.</p>
+<form method="post" action="/admin/users/{{ account.id }}/disable" class="inline">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<button type="submit" class="danger">Disable the account</button>
+<button type="submit" class="btn btn-danger">Disable the account</button>
 </form>
 {%- endif %}
+</section>
+</div>
 {%- endif %}
 {% endblock %}

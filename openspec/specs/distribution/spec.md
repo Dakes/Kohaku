@@ -30,9 +30,9 @@ open HTML pages SHALL reload themselves. A `dev` build SHALL:
   from the first one it got;
 - give `/dev/boot-id` an identifier constant for the process lifetime and new after every restart;
 - read stylesheets and scripts from the source tree, not the embedded copies;
-- use the `http-security` release CSP plus `connect-src 'self'`, with no inline script,
-  `'unsafe-inline'`, `'unsafe-eval'`, nonces or hashes, and every other security header and
-  `Cache-Control` equal to a build without `dev`;
+- use exactly the `http-security` CSP, with no inline script, `'unsafe-inline'`,
+  `'unsafe-eval'`, nonces or hashes, and every other security header and `Cache-Control`
+  equal to a build without `dev`;
 - use `./data`, relative to the working directory, wherever other capabilities name `/data`.
 
 #### Scenario: Page reloads after an edit

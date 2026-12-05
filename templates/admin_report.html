@@ -1,118 +1,175 @@
 {% extends "admin_base.html" %}
+{% import "macros.html" as m %}
 {% block title %}#{{ number }} {{ title }}{% endblock %}
 {% block admin %}
-<p><a href="/admin/p/{{ slug }}?status={{ status }}">{{ name }}: {{ status_label }}</a></p>
-<h1>#{{ number }} {{ title }}</h1>
-<p><span class="kind kind-{{ kind }}">{{ kind_label }}</span> <span class="status">{{ status_label }}</span> · reported {{ created }}{% if pending %} · {{ from_source }} pending from this network{% endif %}</p>
-{%- if let Some(reason) = close_reason %}
-<p class="notice">Closed: {{ reason }}</p>
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li><a href="/admin/p/{{ slug }}?status={{ status }}">{{ name }}</a></li><li aria-current="page">#{{ number }}</li></ol></nav>
+<div class="page-head">
+<div>
+<h1><span class="num">#{{ number }}</span> {{ title }}</h1>
+<div class="meta">{% call m::status(status, status_label) %}{% endcall %}{% call m::kind(kind, kind_label) %}{% endcall %}<span>reported {{ created }}</span>{% if pending %}<span>{{ from_source }} pending from this network</span>{% endif %}</div>
+</div>
+<div class="page-actions">
+{%- if let Some(url) = public_url %}
+<a class="btn" href="{{ url }}">{% include "icons/external-link.svg" %}View public page</a>
+{%- else %}
+<span class="badge">{% include "icons/eye-off.svg" %}Not public while {{ status_label|lower }}</span>
 {%- endif %}
+</div>
+</div>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
+{%- endif %}
+<div class="split">
+<div class="stack">
+{%- if let Some(reason) = close_reason %}
+<div class="alert">{% include "icons/info.svg" %}<div><strong>Closed:</strong> {{ reason }}</div></div>
 {%- endif %}
 {%- if pending %}
-<p class="notice">Pending: links are shown as text until the report is approved.</p>
+<div class="alert alert-warning">{% include "icons/eye-off.svg" %}<div>Pending: links are shown as text until the report is approved.</div></div>
 {%- endif %}
-{%- if has_contact %}
-<p class="notice">The reporter verified an email address and gets a mail on each status change.</p>
-{%- endif %}
-<div class="markdown">{{ body_html|safe }}</div>
+<article class="card"><div class="markdown">{{ body_html|safe }}</div></article>
 {%- if !screenshots.is_empty() %}
-<h2>Screenshots</h2>
+<section>
+<h2 class="section-title">{% include "icons/image.svg" %}Screenshots <span class="count">{{ screenshots.len() }}</span></h2>
 <div class="screenshots">
 {%- for shot in screenshots %}
 <figure>
 <a href="/admin/p/{{ slug }}/r/{{ number }}/s/{{ shot.url_id() }}"><img src="/admin/p/{{ slug }}/r/{{ number }}/s/{{ shot.url_id() }}" width="{{ shot.width }}" height="{{ shot.height }}" alt="Screenshot {{ loop.index }}" loading="lazy"></a>
 <form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/s/{{ shot.url_id() }}/delete" class="inline">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<button type="submit" class="danger">Delete this screenshot</button>
+<button type="submit" class="btn btn-sm btn-danger">{% include "icons/trash.svg" %}Delete this screenshot</button>
 </form>
 </figure>
 {%- endfor %}
 </div>
+</section>
 {%- endif %}
-
-<h2>Status</h2>
-<div class="actions">
-{%- for action in actions %}
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/{{ action.path }}" class="inline">
-<input type="hidden" name="csrf" value="{{ nav.csrf }}">
-{%- if let Some(to) = action.to %}<input type="hidden" name="to" value="{{ to }}">{% endif %}
-<button type="submit">{{ action.label }}</button>
-</form>
-{%- endfor %}
-</div>
-{%- if can_close %}
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/status" class="stacked">
-<input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<input type="hidden" name="to" value="closed">
-<label for="reason">Close with a public reason (won't fix, duplicate of #…)</label>
-<input id="reason" name="reason" required maxlength="200" autocomplete="off">
-<button type="submit">Close</button>
-</form>
-{%- endif %}
-{%- if pending && from_source > 1 %}
-<p><a href="/admin/p/{{ slug }}/bulk?action=source&amp;n={{ number }}">Reject all {{ from_source }} pending from this network as spam…</a></p>
-{%- endif %}
-
-<h2>Notes</h2>
+<section>
+<h2 class="section-title">{% include "icons/message.svg" %}Public notes <span class="count">{{ notes.len() }}</span></h2>
+<div class="notes">
 {%- for note in notes %}
-<section class="note">
+<article class="note">
 <div class="markdown">{{ note.html|safe }}</div>
-<details><summary>Edit or delete</summary>
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes/{{ note.id }}/edit" class="stacked">
+<details class="disclosure"><summary>{% include "icons/chevron-down.svg" %}Edit or delete</summary>
+<div class="disclosure-body stack">
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes/{{ note.id }}/edit" class="form">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<textarea name="body" rows="4" required>
+<textarea name="body" rows="4" required aria-label="Note">
 {{ note.body }}</textarea>
-<button type="submit">Save the note</button>
+<div class="button-row"><button type="submit" class="btn btn-primary btn-sm">Save the note</button></div>
 </form>
+<hr class="divider">
 <form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes/{{ note.id }}/delete" class="inline">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<button type="submit" class="danger">Delete the note</button>
+<button type="submit" class="btn btn-sm btn-danger">{% include "icons/trash.svg" %}Delete the note</button>
 </form>
+</div>
 </details>
-</section>
+</article>
 {%- endfor %}
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes" class="stacked">
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/notes" class="card form">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<label for="note">New public note (Markdown)</label>
-<textarea id="note" name="body" rows="4" required></textarea>
-<button type="submit">Add the note</button>
+<div class="field">
+<label for="note">New public note</label>
+<textarea id="note" name="body" rows="4" required placeholder="Markdown: what you found, what happens next…"></textarea>
+<p class="help">Everyone can read notes once the report is public. Your name is not shown.</p>
+</div>
+<div class="button-row"><button type="submit" class="btn btn-primary">{% include "icons/send.svg" %}Add the note</button></div>
 </form>
-
-<h2>Edit</h2>
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/edit" class="stacked">
+</div>
+</section>
+<section>
+<details class="disclosure card">
+<summary>{% include "icons/chevron-down.svg" %}{% include "icons/pencil.svg" %}Edit the report</summary>
+<div class="disclosure-body stack">
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/edit" class="form">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<div class="field">
 <label for="title">Title</label>
 <input id="title" name="title" value="{{ title }}" required maxlength="200">
+</div>
+<div class="field">
 <label for="body">Description (Markdown)</label>
 <textarea id="body" name="body" rows="10">
 {{ body }}</textarea>
-<button type="submit">Save</button>
+</div>
+<div class="button-row"><button type="submit" class="btn btn-primary">Save</button></div>
 </form>
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/kind" class="inline">
+</div>
+</details>
+</section>
+</div>
+<aside class="stack">
+<div class="card stack">
+<dl class="facts">
+<div><dt>Status</dt><dd>{% call m::status(status, status_label) %}{% endcall %}</dd></div>
+<div><dt>Type</dt><dd>{% call m::kind(kind, kind_label) %}{% endcall %}</dd></div>
+<div><dt>Reported</dt><dd>{{ created }}</dd></div>
+<div><dt><label for="priority">Priority</label></dt><dd>
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/priority" class="menu-row priority-set">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<select id="priority" name="priority">
+{%- for option in priorities %}
+<option value="{{ option.as_str() }}"{% if *option == priority %} selected{% endif %}>{{ option.label() }}</option>
+{%- endfor %}
+</select>
+<button type="submit" class="btn btn-sm">Set</button>
+</form>
+</dd></div>
+{%- if has_contact %}
+<div><dt>Reporter</dt><dd class="help">The reporter verified an email address and gets a mail on each status change.</dd></div>
+{%- endif %}
+</dl>
+{%- if !actions.is_empty() %}
+<div class="side-actions">
+{%- for action in actions %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/{{ action.path }}">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+{%- if let Some(to) = action.to %}<input type="hidden" name="to" value="{{ to }}">{% endif %}
+<button type="submit" class="btn btn-full {{ action.style }}">{{ action.label }}</button>
+</form>
+{%- endfor %}
+</div>
+{%- endif %}
+{%- if can_close %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/status" class="form">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<input type="hidden" name="to" value="closed">
+<div class="field">
+<label for="reason">Close with a public reason</label>
+<input id="reason" name="reason" required maxlength="200" autocomplete="off" placeholder="Won't fix, duplicate of #…">
+</div>
+<button type="submit" class="btn btn-full">Close</button>
+</form>
+{%- endif %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/kind">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
 <input type="hidden" name="kind" value="{% if kind == "bug" %}feature{% else %}bug{% endif %}">
-<button type="submit">{% if kind == "bug" %}Make it a feature request{% else %}Make it a bug report{% endif %}</button>
+<button type="submit" class="btn btn-full btn-quiet">{% if kind == "bug" %}{% include "icons/lightbulb.svg" %}Make it a feature request{% else %}{% include "icons/bug.svg" %}Make it a bug report{% endif %}</button>
 </form>
-{%- if nav.admin && has_contact %}
-
-<h2>Reporter's address</h2>
-<p>Erase it at the reporter's request: it is deleted at once with its queued mail.
-Backups made before keep it until they are deleted.</p>
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/erase-contact" class="stacked">
-<input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<button type="submit" class="danger">Erase the address</button>
-</form>
+{%- if pending && from_source > 1 %}
+<a class="btn btn-full btn-danger" href="/admin/p/{{ slug }}/bulk?action=source&amp;n={{ number }}">Reject all {{ from_source }} pending from this network as spam…</a>
 {%- endif %}
+</div>
 {%- if nav.admin %}
-
-<h2>Delete</h2>
-<p>Deleting removes the report, its notes and everything else stored for it. Its number is never used again.</p>
-<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/delete" class="stacked">
+<div class="card card-danger stack">
+<h2>Danger zone</h2>
+{%- if has_contact %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/erase-contact" class="stack">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<label><input type="checkbox" name="confirm" value="yes" required> Delete #{{ number }} for good</label>
-<button type="submit" class="danger">Delete the report</button>
+<p class="help">Erase the reporter's address at their request: it is deleted at once with its queued mail. Backups made before keep it until they are deleted.</p>
+<button type="submit" class="btn btn-danger">Erase the address</button>
 </form>
+<hr class="divider">
 {%- endif %}
+<form method="post" action="/admin/p/{{ slug }}/r/{{ number }}/delete" class="stack">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<p class="help">Deleting removes the report, its notes and everything else stored for it. Its number is never used again.</p>
+<label class="check"><input type="checkbox" name="confirm" value="yes" required> Delete #{{ number }} for good</label>
+<button type="submit" class="btn btn-danger-solid">{% include "icons/trash.svg" %}Delete the report</button>
+</form>
+</div>
+{%- endif %}
+</aside>
+</div>
 {% endblock %}

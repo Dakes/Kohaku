@@ -200,6 +200,9 @@ async fn the_form_submits_on_both_hosts() {
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     let page = body_text(response).await;
     assert!(page.contains("Choose whether") && page.contains(r#"value="No kind""#));
+    // The refused field points at the message (web-ui: Accessibility).
+    assert!(page.contains(r#"<fieldset aria-invalid="true" aria-describedby="form-error">"#));
+    assert!(page.contains(r#"role="alert" id="form-error""#));
     // The body comes back whole (its leading newline too), with a fresh challenge.
     assert!(
         page.contains("rows=\"12\">\n\nKept &#60;body&#62;</textarea>"),

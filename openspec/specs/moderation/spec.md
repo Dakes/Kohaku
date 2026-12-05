@@ -44,13 +44,14 @@ SHALL be refused (409) without change.
 ### Requirement: Maintainer pages and actions
 
 Under `/admin/p/{slug}/` (grant required, users-and-invites), a maintainer SHALL see the
-project's reports by status (pending first, spam and hidden included), open a report with its
-full body, source grouping for pending reports ("N pending from this network", never the
+project's board (report-board) at `/admin/p/{slug}` and the project's reports by status with
+`?status=` (pending first, spam and hidden included), open a report with its full body, source grouping for pending reports ("N pending from this network", never the
 network itself) and its notes, and:
 
 - approve, reject as spam, change status, close with a reason, reopen, hide and unhide;
-- edit the title and body, and change the kind between bug and feature (to feature only
-  while the project accepts feature requests), each audited;
+- edit the title and body, change the kind between bug and feature (to feature only
+  while the project accepts feature requests), and set the priority (report-board), each
+  audited;
 - add, edit and delete public notes (Markdown, at most 20 480 bytes), whose author is
   recorded only in the audit log;
 - reject selected pending reports, all pending reports from one report's source, or all
@@ -96,11 +97,12 @@ same 404.
 
 Relative to the project base:
 
-- `GET /` SHALL list public reports with tabs Open (default), In progress, Closed and Fixed
+- `GET /` SHALL show the public board (report-board); `GET /?status=…` SHALL list public
+  reports with tabs Open, In progress, Closed and Fixed
   (labelled "Fixed / Implemented" when the project accepts feature requests or has any public
   feature request, else "Fixed"), 50 per page, titles only, each row showing its number,
   status and, under the same condition, a visible kind label ("Bug" or "Feature") styled
-  distinctly; `?kind=bug|feature` SHALL filter any tab.
+  distinctly; `?kind=bug|feature` SHALL filter the board and any tab.
 - A fixed report SHALL be labelled "Implemented" when it is a feature request, "Fixed" when a
   bug; the stored status is `fixed` for both.
 - `GET /r/{n}` SHALL show the report with its rendered body and notes.

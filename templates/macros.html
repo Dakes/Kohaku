@@ -1,0 +1,2 @@
+{% macro kind(kind, label) %}<span class="badge kind-{{ kind }}">{% if kind == "feature" %}{% include "icons/lightbulb.svg" %}{% else %}{% include "icons/bug.svg" %}{% endif %}{{ label }}</span>{% endmacro %}
+{% macro status(status, label) %}<span class="badge badge-dot status-{{ status }}">{{ label }}</span>{% endmacro %}

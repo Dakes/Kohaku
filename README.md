@@ -277,6 +277,9 @@ Every report belongs to a project. The admin creates, changes and deletes projec
 - optionally a **custom domain**, a privacy notice and a security contact;
 - **switches**: screenshots, feature requests, required email verification (all off at
   first) and +1 votes (on at first).
+- a **theme**: one of eight colour themes (amber at first) for its public pages and its
+  pages in the admin area. Every theme has a light and a dark look; each visitor picks
+  System, Light or Dark at the top of any page, remembered in their browser only.
 
 Projects can also be created from the command line, for scripted setups:
 
@@ -340,9 +343,17 @@ quota is full, the form takes text only and the admin area says which quota is f
 ## Moderation
 
 Maintainers see the projects granted to them on `/admin`, with their pending, open and
-in-progress counts. A project's page lists its reports by status, pending first. A pending
-report shows its links as plain text, and how many pending reports came from the same
-network (never the network itself).
+in-progress counts. A project's page is a **board**: columns Pending, Open, In progress,
+Fixed and Closed, each with up to 50 cards and a link to the full list. Drag a card to
+another column to move it, or use its menu (which also works from the keyboard, on
+touch screens and without JavaScript); closing asks for the public reason. **List** shows
+one status at a time, spam and hidden reports included. A pending report shows its links
+as plain text, and how many pending reports came from the same network (never the
+network itself).
+
+- **Priority:** None, Low, Medium, High or Urgent, set on the report page or a card. The
+  Open and In progress columns sort by it. It is for maintainers only: no public page or
+  API shows it, and public order ignores it.
 
 - **Approve** makes a report public; **Reject as spam** keeps it private and deletes it
   after 30 days. Spam floods go away in bulk: the selected reports, every pending report
@@ -356,8 +367,10 @@ network (never the network itself).
 - Only the admin deletes a report for good. Its number is never used again.
 
 The public sees the approved reports at `https://<main domain>/p/<slug>/` (or the
-project's own domain) in tabs Open, In progress, Closed and Fixed — "Fixed / Implemented"
-where the project takes feature requests, which then show a Bug or Feature label.
+project's own domain) as a read-only board, and under **List** in tabs Open, In progress,
+Closed and Fixed — "Fixed / Implemented" where the project takes feature requests, which
+then show a Bug or Feature label. On the main domain, a **Manage** link there leads maintainers to
+the same project or report in the admin area.
 
 **Audit log:** the admin reads every recorded change (by the admin, maintainers and the
 command line) under **Audit log** in the admin area (`/admin/audit`), newest first, and can
@@ -450,6 +463,8 @@ just kohaku admin create --email you@example.org
 Open the printed link, choose a password and scan the QR code with an authenticator app,
 then sign in at http://localhost:8080/admin/login. `just kohaku project create demo --name
 Demo` makes a project; the report form is then at http://localhost:8080/p/demo/new.
+
+`just shots` takes screenshots for visual review. It starts a throwaway instance with sample projects and reports, then saves every page in light and dark, at 1440 and 320 px wide, to `target/shots/png`. It needs Docker and a free port 8080, so stop `just dev` first. To capture only some pages, pass a regex on page names: `just shots 'report|login'`. Chromium runs in a Docker image built from `scripts/shots.Dockerfile`, pinned by digest and hashes.
 
 Specs come before code. To work on a feature:
 

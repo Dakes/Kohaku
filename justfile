@@ -18,6 +18,44 @@ dev:
     exec watchexec --restart --watch src --watch templates --watch static --watch migrations \
         --watch Cargo.toml -- cargo run --features dev -- serve
 
+# Screenshots of a sample instance in target/shots/png, light and dark, 1440 and 320 px (Docker, port 8080 free): just shots 'report|login'
+shots filter=".":
+    #!/bin/sh
+    set -eu
+    if curl -s -o /dev/null http://localhost:8080/; then
+        echo "port 8080 is in use: stop \`just dev\` first" >&2
+        exit 1
+    fi
+    docker build --quiet --tag kohaku-shots --file scripts/shots.Dockerfile scripts > /dev/null
+    cargo build --quiet --features dev
+    bin="$(cd "${CARGO_TARGET_DIR:-target}" && pwd)/debug/kohaku"
+    dir="$PWD/target/shots"
+    rm -rf "$dir"
+    mkdir -p "$dir/instance/data" "$dir/png"
+    export KOHAKU_SECRET="$(head -c 32 /dev/urandom | base64)"
+    export KOHAKU_BASE_URL=http://localhost:8080
+    export KOHAKU_TRUSTED_PROXIES=none
+    export KOHAKU_SMTP_FROM=kohaku@localhost
+    (cd "$dir/instance" && exec "$bin" serve > serve.log 2>&1) &
+    server=$!
+    trap 'kill $server 2>/dev/null || true' EXIT
+    until curl -sf -o /dev/null http://localhost:8080/healthz; do
+        kill -0 "$server" 2>/dev/null || { cat "$dir/instance/serve.log" >&2; exit 1; }
+        sleep 0.2
+    done
+    cd "$dir/instance"
+    setup=$("$bin" admin create --email admin@example.org)
+    "$bin" project create demo --name "Demo app" > /dev/null
+    "$bin" project create website --name "Website" > /dev/null
+    cd - > /dev/null
+    run() {
+        docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$PWD/scripts:/scripts:ro" -v "$dir:/shots" kohaku-shots python3 /scripts/shots.py "$@"
+    }
+    run seed /shots/instance/data/kohaku.db
+    run capture "$setup" /shots/png "{{filter}}"
+    echo "Screenshots in $dir/png"
+
 # Run a kohaku command against the `just dev` instance: just kohaku admin create --email you@example.org
 [positional-arguments]
 kohaku *args:

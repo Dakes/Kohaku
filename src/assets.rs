@@ -26,6 +26,21 @@ pub const ASSETS: &[Asset] = &[
         bytes: include_bytes!("../static/kohaku.css"),
     },
     Asset {
+        name: "theme.js",
+        content_type: "text/javascript",
+        bytes: include_bytes!("../static/theme.js"),
+    },
+    Asset {
+        name: "ui.js",
+        content_type: "text/javascript",
+        bytes: include_bytes!("../static/ui.js"),
+    },
+    Asset {
+        name: "board.js",
+        content_type: "text/javascript",
+        bytes: include_bytes!("../static/board.js"),
+    },
+    Asset {
         name: "submit.js",
         content_type: "text/javascript",
         bytes: include_bytes!("../static/submit.js"),

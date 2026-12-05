@@ -1,15 +1,20 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 {% block title %}Choose a new password{% endblock %}
-{% block content %}
+{% block card %}
 <h1>Choose a new password</h1>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<form method="post" action="/admin/reset/{{ token }}" class="stacked">
-<label for="password">New password (at least 12 characters)</label>
+<form method="post" action="/admin/reset/{{ token }}" class="form">
+<div class="field">
+<label for="password">New password</label>
 <input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
+<p class="help">At least 12 characters.</p>
+</div>
+<div class="field">
 <label for="password_again">New password again</label>
 <input id="password_again" name="password_again" type="password" autocomplete="new-password" required minlength="12" maxlength="1024">
-<button type="submit">Set the password</button>
+</div>
+<button type="submit" class="btn btn-primary btn-full">Set the password</button>
 </form>
 {% endblock %}

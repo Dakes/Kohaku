@@ -3,27 +3,41 @@
 {% block scripts %}
 <script src="{{ submit_script }}" defer></script>
 {%- endblock %}
+{% block header %}{% include "public_header.html" %}{% endblock %}
 {% block content %}
+<div class="page-narrow">
+<a class="back" href="{{ base }}/">{% include "icons/arrow-left.svg" %}All reports of {{ name }}</a>
+<div class="page-head">
+<div>
 <h1>Report to {{ name }}</h1>
-<p>This project asks reporters for an email address. We send you a code to check it, and
+<p class="lead">This project asks reporters for an email address. We send you a code to check it, and
 later a mail when your report is approved, worked on or done. The address is deleted 30 days
 after the report is done, and every mail has a link to stop them.</p>
+</div>
+</div>
 {%- if let Some(contact) = security_contact %}
-<p class="notice">Found a security issue? Do not report it here: report it privately to {{ contact }}.</p>
+<div class="alert alert-warning">{% include "icons/shield.svg" %}<div>Found a security issue? Do not report it here: report it privately to {{ contact }}.</div></div>
 {%- endif %}
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<noscript><p class="error">This form needs JavaScript: it does a few seconds of work in your browser to keep spam out.</p></noscript>
-<form method="post" action="{{ base }}/verify/send" class="stacked" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
+<noscript><div class="alert alert-error">This form needs JavaScript: it does a few seconds of work in your browser to keep spam out.</div></noscript>
+<form method="post" action="{{ base }}/verify/send" class="card form" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
 <input type="hidden" name="pow" value="">
+<div class="field">
 <label for="email">Your email address</label>
 <input id="email" name="email" type="email" value="{{ email }}" required maxlength="254" autocomplete="email">
-<p class="pow-status notice" role="status"></p>
-<button type="submit" disabled>Send me a code</button>
+</div>
+<div class="button-row">
+<button type="submit" class="btn btn-primary" disabled>{% include "icons/mail.svg" %}Send me a code</button>
+<p class="pow-status" role="status"></p>
+</div>
 </form>
 {%- if let Some(notice) = privacy_notice %}
-<h2>Privacy</h2>
-<p class="notice pre-line">{{ notice }}</p>
+<section class="stack section-gap">
+<h2 class="section-title">{% include "icons/lock.svg" %}Privacy</h2>
+<p class="help pre-line">{{ notice }}</p>
+</section>
 {%- endif %}
+</div>
 {% endblock %}

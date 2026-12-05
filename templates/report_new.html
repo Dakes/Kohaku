@@ -3,55 +3,78 @@
 {% block scripts %}
 <script src="{{ submit_script }}" defer></script>
 {%- endblock %}
+{% block header %}{% include "public_header.html" %}{% endblock %}
 {% block content %}
+<div class="page-narrow">
+<a class="back" href="{{ base }}/">{% include "icons/arrow-left.svg" %}All reports of {{ project.name }}</a>
+<div class="page-head">
+<div>
 <h1>{% if project.features_enabled %}Report a bug or request a feature{% else %}Report a bug{% endif %}</h1>
-<p>For <strong>{{ project.name }}</strong>. Reports are public once the maintainers have reviewed them.</p>
+<p class="lead">For <strong>{{ project.name }}</strong>. Reports are public once the maintainers have reviewed them.</p>
+</div>
+</div>
 {%- if let Some(contact) = project.security_contact %}
-<p class="notice">Found a security issue? Do not report it here: report it privately to {{ contact }}.</p>
+<div class="alert alert-warning">{% include "icons/shield.svg" %}<div>Found a security issue? Do not report it here: report it privately to {{ contact }}.</div></div>
 {%- endif %}
 {%- if closed %}
-<p class="error" role="alert">This project is not accepting reports right now. Try again later.</p>
+<div class="alert alert-error" role="alert">{% include "icons/alert.svg" %}<div>This project is not accepting reports right now. Try again later.</div></div>
 {%- else %}
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert" id="form-error">{% include "icons/alert.svg" %}<div><p>{{ error }}</p>
 {%- if project.require_email && email.is_none() %}
 <p><a href="{{ base }}/new">Verify your address</a></p>
 {%- endif %}
+</div></div>
 {%- endif %}
 {%- if let Some(email) = email %}
-<p class="notice">Reporting as {{ email }}. You get a mail when the report moves.</p>
+<div class="alert alert-success">{% include "icons/mail.svg" %}<div>Reporting as {{ email }}. You get a mail when the report moves.</div></div>
 {%- endif %}
-<noscript><p class="error">This form needs JavaScript: it does a few seconds of work in your browser to keep spam out.</p></noscript>
-<form method="post" action="{{ base }}/new"{% if uploads_open %} enctype="multipart/form-data"{% endif %} class="stacked" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
+<noscript><div class="alert alert-error">This form needs JavaScript: it does a few seconds of work in your browser to keep spam out.</div></noscript>
+<form method="post" action="{{ base }}/new"{% if uploads_open %} enctype="multipart/form-data"{% endif %} class="card form" data-challenge="{{ challenge }}" data-difficulty="{{ difficulty }}" data-worker="{{ worker_script }}">
 <input type="hidden" name="pow" value="">
 {%- if let Some(token) = email_token %}
 <input type="hidden" name="email_token" value="{{ token }}">
 {%- endif %}
 <div class="hp" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div>
 {%- if project.features_enabled %}
-<fieldset>
+<fieldset{% if error_field == Some("kind") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
 <legend>This is</legend>
-<label><input type="radio" name="kind" value="bug" required{% if kind == "bug" %} checked{% endif %}> a bug: something does not work as it should</label>
-<label><input type="radio" name="kind" value="feature" required{% if kind == "feature" %} checked{% endif %}> a feature request: something new you would like</label>
+<div class="choices">
+<label class="choice"><input type="radio" name="kind" value="bug" required{% if kind == "bug" %} checked{% endif %}><span><strong>{% include "icons/bug.svg" %} A bug</strong><span>Something does not work as it should</span></span></label>
+<label class="choice"><input type="radio" name="kind" value="feature" required{% if kind == "feature" %} checked{% endif %}><span><strong>{% include "icons/lightbulb.svg" %} A feature request</strong><span>Something new you would like</span></span></label>
+</div>
 </fieldset>
 {%- endif %}
+<div class="field">
 <label for="title">Title</label>
-<input id="title" name="title" value="{{ title }}" required maxlength="200" autocomplete="off">
-<label for="body">Description (Markdown; links allowed, no images or HTML)</label>
-<textarea id="body" name="body" rows="12">
+<input id="title" name="title" value="{{ title }}" required maxlength="200" autocomplete="off" placeholder="A short summary"{% if error_field == Some("title") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+</div>
+<div class="field">
+<label for="body">Description</label>
+<textarea id="body" name="body" placeholder="What happened, what you expected, and the steps to get there."{% if error_field == Some("body") %} aria-invalid="true" aria-describedby="form-error"{% endif %} rows="12">
 {{ body }}</textarea>
+<p class="help">Markdown; links allowed, no images or HTML.</p>
+</div>
 {%- if uploads_open %}
-<label for="screenshot">Screenshots (optional: up to 3 PNG, JPEG or WebP images, 8 MB each)</label>
-<input id="screenshot" name="screenshot" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+<div class="field">
+<label for="screenshot">Screenshots</label>
+<input id="screenshot" name="screenshot" type="file" accept="image/png,image/jpeg,image/webp" multiple{% if error_field == Some("screenshot") %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+<p class="help">Optional: up to 3 PNG, JPEG or WebP images, 8 MB each.</p>
+</div>
 {%- else if uploads_full %}
-<p class="notice">Screenshots cannot be added right now: the storage for them is full.</p>
+<p class="help">Screenshots cannot be added right now: the storage for them is full.</p>
 {%- endif %}
-<p class="pow-status notice" role="status"></p>
-<button type="submit" disabled>Send the report</button>
+<div class="button-row">
+<button type="submit" class="btn btn-primary" disabled>{% include "icons/send.svg" %}Send the report</button>
+<p class="pow-status" role="status"></p>
+</div>
 </form>
 {%- endif %}
 {%- if let Some(notice) = project.privacy_notice %}
-<h2>Privacy</h2>
-<p class="notice pre-line">{{ notice }}</p>
+<section class="stack section-gap">
+<h2 class="section-title">{% include "icons/lock.svg" %}Privacy</h2>
+<p class="help pre-line">{{ notice }}</p>
+</section>
 {%- endif %}
+</div>
 {% endblock %}

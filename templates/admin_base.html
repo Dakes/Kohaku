@@ -1,18 +1,58 @@
 {% extends "base.html" %}
-{% block content %}
-<nav class="admin">
-<a href="/admin">Kohaku</a>
-<span class="who">{{ nav.email }}</span>
+{%- block header %}
+<header class="topbar">
+<a class="brand" href="/admin" aria-label="Kohaku dashboard">{% include "icons/kohaku.svg" %}<span class="brand-name hide-narrow">Kohaku</span></a>
+<details class="menu">
+<summary class="btn btn-quiet btn-sm">{% include "icons/folder.svg" %}<span class="brand-name">{% if let Some(name) = nav.project_name() %}{{ name }}{% else %}Select a project{% endif %}</span>{% include "icons/chevron-down.svg" %}</summary>
+<div class="menu-panel">
+<div class="menu-label">Your projects</div>
+{%- for project in nav.projects %}
+<a class="menu-item" href="/admin/p/{{ project.slug }}"{% if nav.project.as_deref() == Some(project.slug.as_str()) %} aria-current="page"{% endif %}>{{ project.name }}<small>{{ project.slug }}</small></a>
+{%- else %}
+<div class="menu-info">No projects yet.</div>
+{%- endfor %}
 {%- if nav.admin %}
-<a href="/admin/projects">Projects</a>
-<a href="/admin/users">Users</a>
-<a href="/admin/audit">Audit log</a>
+<div class="menu-sep"></div>
+<a class="menu-item" href="/admin/projects">{% include "icons/plus.svg" %}New or manage projects</a>
 {%- endif %}
-<a href="/admin/account">Account</a>
-<form method="post" action="/admin/logout" class="inline">
-<input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<button type="submit">Sign out</button>
-</form>
+</div>
+</details>
+<nav class="nav-links collapsible" aria-label="Admin">
+<a class="nav-link" href="/admin"{% if nav.section == crate::admin::Section::Dashboard %} aria-current="page"{% endif %}>Dashboard</a>
+{%- if nav.admin %}
+<a class="nav-link" href="/admin/projects"{% if nav.section == crate::admin::Section::Projects %} aria-current="page"{% endif %}>Projects</a>
+<a class="nav-link" href="/admin/users"{% if nav.section == crate::admin::Section::Users %} aria-current="page"{% endif %}>Users</a>
+<a class="nav-link" href="/admin/audit"{% if nav.section == crate::admin::Section::Audit %} aria-current="page"{% endif %}>Audit log</a>
+{%- endif %}
 </nav>
+<span class="spacer"></span>
+<details class="menu menu-end nav-menu">
+<summary class="btn btn-quiet btn-icon" aria-label="Menu">{% include "icons/menu.svg" %}</summary>
+<div class="menu-panel">
+<a class="menu-item" href="/admin"{% if nav.section == crate::admin::Section::Dashboard %} aria-current="page"{% endif %}>{% include "icons/grid.svg" %}Dashboard</a>
+{%- if nav.admin %}
+<a class="menu-item" href="/admin/projects"{% if nav.section == crate::admin::Section::Projects %} aria-current="page"{% endif %}>{% include "icons/folder.svg" %}Projects</a>
+<a class="menu-item" href="/admin/users"{% if nav.section == crate::admin::Section::Users %} aria-current="page"{% endif %}>{% include "icons/users.svg" %}Users</a>
+<a class="menu-item" href="/admin/audit"{% if nav.section == crate::admin::Section::Audit %} aria-current="page"{% endif %}>{% include "icons/history.svg" %}Audit log</a>
+{%- endif %}
+</div>
+</details>
+<span class="hide-narrow">{% include "appearance.html" %}</span>
+<details class="menu menu-end account">
+<summary aria-label="Account menu"><span class="avatar" aria-hidden="true">{{ nav.initial() }}</span></summary>
+<div class="menu-panel">
+<div class="menu-info"><strong>{{ nav.email }}</strong>{{ nav.role }}</div>
+<div class="menu-sep"></div>
+<a class="menu-item" href="/admin/account"{% if nav.section == crate::admin::Section::Account %} aria-current="page"{% endif %}>{% include "icons/user.svg" %}Account and security</a>
+<div class="menu-sep"></div>
+<form method="post" action="/admin/logout">
+<input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<button type="submit" class="menu-item">{% include "icons/log-out.svg" %}Sign out</button>
+</form>
+</div>
+</details>
+</header>
+{%- endblock %}
+{% block content %}
 {% block admin %}{% endblock %}
 {% endblock %}

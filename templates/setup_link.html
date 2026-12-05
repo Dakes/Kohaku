@@ -1,9 +1,14 @@
 {% extends "admin_base.html" %}
 {% block title %}Setup link{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li><a href="/admin/users">Users</a></li><li aria-current="page">Setup link</li></ol></nav>
+<div class="page-narrow">
+<div class="card stack">
 <h1>Setup link for {{ email }}</h1>
 <p>Two-factor login of this account is reset and every session of it was signed out.
 Hand them this link; it works once, for one hour, and is shown only now:</p>
 <p><code class="secret">{{ link }}</code></p>
-<p><a href="/admin/users">Back to the users</a></p>
+<div class="button-row"><a class="btn" href="/admin/users">{% include "icons/arrow-left.svg" %}Back to the users</a></div>
+</div>
+</div>
 {% endblock %}

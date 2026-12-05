@@ -39,11 +39,11 @@ async fn projects(harness: &Harness) -> Vec<Vec<rusqlite::types::Value>> {
             conn.prepare(
                 "SELECT id, slug, name, public_host, screenshots_enabled, features_enabled,
                      require_email, plus_one_enabled, privacy_notice, security_contact,
-                     next_number
+                     next_number, theme
                  FROM projects ORDER BY id",
             )?
             .query_map([], |r| {
-                (0..11)
+                (0..12)
                     .map(|i| r.get::<_, rusqlite::types::Value>(i))
                     .collect()
             })?
@@ -75,6 +75,7 @@ fn settings<'a>(name: &'a str, host: &'a str) -> Vec<(&'a str, &'a str)> {
         ("name", name),
         ("public_host", host),
         ("plus_one_enabled", "on"),
+        ("theme", "amber"),
     ]
 }
 
@@ -113,6 +114,7 @@ async fn defaults_of_a_new_project() {
             Null,
             Null,
             Integer(1),
+            Text("amber".into()),
         ]]
     );
     let entries = audit(&harness).await;
@@ -125,10 +127,11 @@ async fn defaults_of_a_new_project() {
             "admin".to_owned()
         )
     );
-    // The settings page shows the defaults: only +1 is checked.
+    // The settings page shows the defaults: of the switches only +1 is on, and amber.
     let page = body_text(harness.get_as(&browser, "/admin/p/demo/settings").await).await;
-    assert_eq!(page.matches(" checked").count(), 1);
+    assert_eq!(page.matches(" checked").count(), 2);
     assert!(page.contains(r#"name="plus_one_enabled" checked"#));
+    assert!(page.contains(r#"value="amber" required checked"#));
 }
 
 #[tokio::test]
@@ -184,7 +187,13 @@ async fn attacker_controlled_text_cannot_hide_in_a_project_name() {
             StatusCode::UNPROCESSABLE_ENTITY,
             "{name:?}"
         );
-        assert!(body_text(response).await.contains("The name must"));
+        let body = body_text(response).await;
+        assert!(body.contains("The name must"));
+        assert!(
+            body.contains(r#"aria-invalid="true" aria-describedby="form-error""#)
+                && body.contains(r#"role="alert" id="form-error""#),
+            "{body}"
+        );
     }
     for (field, value) in [
         ("privacy_notice", "a\u{202E}b".to_owned()),
@@ -227,6 +236,7 @@ async fn settings_are_saved_audited_and_escaped() {
         ("require_email", "on"),
         ("privacy_notice", notice),
         ("security_contact", "security@example.net"),
+        ("theme", "teal"),
     ];
     let response = harness
         .post_as(&browser, "/admin/p/demo/settings", &fields)
@@ -246,6 +256,7 @@ async fn settings_are_saved_audited_and_escaped() {
             Text("security@example.net".into()),
         ]
     );
+    assert_eq!(projects(&harness).await[0][11], Text("teal".into()));
     let log = audit(&harness).await;
     assert_eq!(log.len(), entries + 1);
     assert_eq!(log.last().unwrap().0, "project.update");
@@ -649,4 +660,60 @@ async fn watcher_picks_up_changes_by_another_process_and_survives_failures() {
     );
     stop.send(()).unwrap();
     watcher.await.unwrap();
+}
+
+/// web-ui: Project themes; projects: Project fields ("Attacker-controlled theme values").
+#[tokio::test]
+async fn attacker_controlled_theme_values() {
+    let harness = Harness::new();
+    let browser = admin(&harness).await;
+    create(&harness, &browser, "demo", "Demo app", "").await;
+    let before = (projects(&harness).await, audit(&harness).await);
+    for theme in [
+        Some("Teal"),
+        Some("teal "),
+        Some("teal\" onload=\"x"),
+        Some(""),
+        None,
+    ] {
+        let mut fields: Vec<(&str, &str)> = settings("Demo app", "")
+            .into_iter()
+            .filter(|(name, _)| *name != "theme")
+            .collect();
+        if let Some(theme) = theme {
+            fields.push(("theme", theme));
+        }
+        let response = harness
+            .post_as(&browser, "/admin/p/demo/settings", &fields)
+            .await;
+        assert_eq!(
+            response.status(),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{theme:?}"
+        );
+        let body = body_text(response).await;
+        assert!(
+            body.contains("Choose one of the listed themes."),
+            "{theme:?}"
+        );
+        assert!(!body.contains("onload=\"x"), "{theme:?}");
+    }
+    let mut twice = settings("Demo app", "");
+    twice.push(("theme", "teal"));
+    let response = harness
+        .post_as(&browser, "/admin/p/demo/settings", &twice)
+        .await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!((projects(&harness).await, audit(&harness).await), before);
+    // A valid change records one update.
+    let mut teal = settings("Demo app", "");
+    teal.retain(|(name, _)| *name != "theme");
+    teal.push(("theme", "teal"));
+    let response = harness
+        .post_as(&browser, "/admin/p/demo/settings", &teal)
+        .await;
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let log = audit(&harness).await;
+    assert_eq!(log.len(), before.1.len() + 1);
+    assert_eq!(log.last().unwrap().0, "project.update");
 }

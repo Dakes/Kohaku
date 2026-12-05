@@ -13,7 +13,7 @@ publish = false
 dev = []
 
 [dependencies]
-ammonia = { version = "4.2.0", default-features = false }
+ammonia = { version = "4.2.6", default-features = false }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash"] }
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "matched-path", "form", "json", "query", "multipart"] }
@@ -22,17 +22,17 @@ getrandom = { version = "0.4.3", default-features = false }
 hmac = { version = "0.13.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 idna_adapter = { version = "=1.1.0", default-features = false }
-lettre = { version = "0.11.23", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls", "ring", "webpki-roots"] }
-hyper-util = { version = "0.1.20", default-features = false, features = ["tokio", "server", "http1", "service"] }
-pulldown-cmark = { version = "0.13.4", default-features = false, features = ["html"] }
+lettre = { version = "0.11.25", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls", "ring", "webpki-roots"] }
+hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "server", "http1", "service"] }
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 qrcodegen = { version = "1.8.0", default-features = false }
-rusqlite = { version = "0.40.2", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
 serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
-serde_json = { version = "1.0.151", default-features = false, features = ["std"] }
+serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
-sha2 = { version = "0.11.0", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }
 webp = { version = "0.3.1", default-features = false }
-tokio = { version = "1.53.1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "signal", "macros"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "signal", "macros"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tower-http = { version = "0.7.1", default-features = false, features = ["limit", "timeout", "trace"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
@@ -40,9 +40,9 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 
 [dev-dependencies]
 # The TLS peer of tests/smtp_tls.rs (D18); the same rustls lettre uses.
-rustls = { version = "0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
+rustls = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
 # Paused time for the 120 s upload deadline test.
-tokio = { version = "1.53.1", default-features = false, features = ["test-util"] }
+tokio = { version = "1.54.1", default-features = false, features = ["test-util"] }
 
 [lints.rust]
 unsafe_code = "forbid"

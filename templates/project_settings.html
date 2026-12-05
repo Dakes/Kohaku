@@ -1,40 +1,89 @@
 {% extends "admin_base.html" %}
-{% block title %}{{ slug }} settings{% endblock %}
+{% block title %}{{ name }} settings{% endblock %}
 {% block admin %}
-<h1>Project {{ slug }}</h1>
-<p><a href="/admin/projects">All projects</a></p>
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li><a href="/admin/projects">Projects</a></li><li><a href="/admin/p/{{ slug }}">{{ name }}</a></li><li aria-current="page">Settings</li></ol></nav>
+<div class="page-head">
+<div>
+<h1>Settings</h1>
+<p class="lead">{{ name }}, slug <code>{{ slug }}</code></p>
+</div>
+<div class="page-actions">
+<a class="btn" href="{{ public_url }}">{% include "icons/external-link.svg" %}Public page</a>
+<a class="btn btn-quiet" href="/admin/p/{{ slug }}">{% include "icons/columns.svg" %}Board</a>
+</div>
+</div>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert" id="form-error">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<form method="post" action="/admin/p/{{ slug }}/settings" class="stacked">
+<form method="post" action="/admin/p/{{ slug }}/settings" class="settings">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<section class="setting-group" aria-labelledby="general">
+<div class="setting-intro"><h2 id="general">General</h2><p>The project's name, and where its public pages live.</p></div>
+<div class="card form">
+<div class="field">
 <label for="name">Name</label>
-<input id="name" name="name" value="{{ form.name }}" required maxlength="80" autocomplete="off">
-<label for="public_host">Custom domain (optional; point its DNS at this server first)</label>
-<input id="public_host" name="public_host" value="{{ form.public_host }}" maxlength="253" autocomplete="off" spellcheck="false">
-<fieldset>
-<legend>Switches</legend>
-<label><input type="checkbox" name="screenshots_enabled"{% if form.screenshots_enabled.is_some() %} checked{% endif %}> Reporters may attach screenshots</label>
-<label><input type="checkbox" name="features_enabled"{% if form.features_enabled.is_some() %} checked{% endif %}> Reporters may request features as well as report bugs</label>
-<label><input type="checkbox" name="require_email"{% if form.require_email.is_some() %} checked{% endif %}> Reporters must verify an email address</label>
-<label><input type="checkbox" name="plus_one_enabled"{% if form.plus_one_enabled.is_some() %} checked{% endif %}> Visitors may +1 public reports</label>
+<input id="name" name="name" value="{{ form.name }}" required maxlength="80" autocomplete="off"{% if error_field == "name" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+</div>
+<div class="field">
+<label for="public_host">Custom domain</label>
+<input id="public_host" name="public_host" value="{{ form.public_host }}" maxlength="253" autocomplete="off" spellcheck="false" placeholder="bugs.example.org"{% if error_field == "public_host" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+<p class="help">Optional. Point its DNS at this server first.</p>
+</div>
+<div class="field">
+<label for="security_contact">Security contact</label>
+<input id="security_contact" name="security_contact" value="{{ form.security_contact }}" maxlength="254" autocomplete="off" placeholder="security@example.org"{% if error_field == "security_contact" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+<p class="help">Optional. The report form asks people to send security issues there instead.</p>
+</div>
+</div>
+</section>
+<section class="setting-group" aria-labelledby="reporting">
+<div class="setting-intro"><h2 id="reporting">Reporting</h2><p>What reporters and visitors may do on the public pages.</p></div>
+<div class="card">
+<label class="switch"><span class="switch-text">Screenshots<small>Reporters may attach up to 3 images.</small></span><input type="checkbox" role="switch" name="screenshots_enabled"{% if form.screenshots_enabled.is_some() %} checked{% endif %}></label>
+<label class="switch"><span class="switch-text">Feature requests<small>Reporters may request features as well as report bugs.</small></span><input type="checkbox" role="switch" name="features_enabled"{% if form.features_enabled.is_some() %} checked{% endif %}></label>
+<label class="switch"><span class="switch-text">Email verification<small>Reporters must verify an email address and get status mail.</small></span><input type="checkbox" role="switch" name="require_email"{% if form.require_email.is_some() %} checked{% endif %}></label>
+<label class="switch"><span class="switch-text">+1 votes<small>Visitors may +1 public reports.</small></span><input type="checkbox" role="switch" name="plus_one_enabled"{% if form.plus_one_enabled.is_some() %} checked{% endif %}></label>
+</div>
+</section>
+<section class="setting-group" aria-labelledby="theme">
+<div class="setting-intro"><h2 id="theme">Theme</h2><p>The colours of the project's public pages and of its pages here. Every theme has a light and a dark look; visitors pick which.</p></div>
+<div class="card">
+<fieldset{% if error_field == "theme" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+<legend class="visually-hidden">Theme</legend>
+<div class="swatches">
+{%- for theme in themes %}
+<label class="swatch" data-theme="{{ theme.as_str() }}"><input type="radio" name="theme" value="{{ theme.as_str() }}" required{% if form.theme == theme.as_str() %} checked{% endif %}><span class="swatch-color" aria-hidden="true"></span><span>{{ theme.label() }}</span></label>
+{%- endfor %}
+</div>
 </fieldset>
-<label for="privacy_notice">Privacy notice (optional, plain text, at most 1024 bytes)</label>
-<textarea id="privacy_notice" name="privacy_notice" rows="6">{{ form.privacy_notice }}</textarea>
-<label for="security_contact">Security contact (optional)</label>
-<input id="security_contact" name="security_contact" value="{{ form.security_contact }}" maxlength="254" autocomplete="off">
-<button type="submit">Save the settings</button>
+</div>
+</section>
+<section class="setting-group" aria-labelledby="privacy">
+<div class="setting-intro"><h2 id="privacy">Privacy notice</h2><p>Shown on the report form, so reporters know what happens to what they send.</p></div>
+<div class="card form">
+<div class="field">
+<label for="privacy_notice">Notice</label>
+<textarea id="privacy_notice" name="privacy_notice" rows="6"{% if error_field == "privacy_notice" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>{{ form.privacy_notice }}</textarea>
+<p class="help">Optional, plain text, at most 1024 bytes.</p>
+</div>
+</div>
+</section>
+<div class="form-actions"><button type="submit" class="btn btn-primary">{% include "icons/check.svg" %}Save the settings</button></div>
 </form>
-
-<h2>Delete the project</h2>
+<section class="setting-group setting-danger" id="delete" aria-labelledby="delete-heading">
+<div class="setting-intro"><h2 id="delete-heading">Delete the project</h2><p>Deleting the project deletes everything stored for it. Only restoring a backup brings it back.</p></div>
+<div class="card card-danger stack">
 {%- if let Some(error) = delete_error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert" id="delete-error">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<p>Deleting the project deletes everything stored for it. Only restoring a backup brings it back.</p>
-<form method="post" action="/admin/p/{{ slug }}/delete" class="stacked">
+<form method="post" action="/admin/p/{{ slug }}/delete" class="form">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
+<div class="field">
 <label for="confirm">Type the slug <code>{{ slug }}</code> to confirm</label>
-<input id="confirm" name="confirm" required autocomplete="off" spellcheck="false">
-<button type="submit" class="danger">Delete the project</button>
+<input id="confirm" name="confirm" required autocomplete="off" spellcheck="false"{% if delete_error.is_some() %} aria-invalid="true" aria-describedby="delete-error"{% endif %}>
+</div>
+<div class="button-row"><button type="submit" class="btn btn-danger-solid">{% include "icons/trash.svg" %}Delete the project</button></div>
 </form>
+</div>
+</section>
 {% endblock %}

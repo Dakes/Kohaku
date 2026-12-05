@@ -298,6 +298,8 @@ async fn route_table_matches_its_declarations() {
                         assert_eq!(header_values(&response, "location"), ["/admin/login"]);
                     }
                 }
+                // Reading an HTML body checks it against the CSP's rules (web-ui).
+                body_text(response).await;
             }
             if route.access != Access::Public {
                 let maintainer = harness.account("m@example.org", "maintainer", false).await;
@@ -340,6 +342,7 @@ async fn route_table_matches_its_declarations() {
                 check_headers(&response, route, "GET", &what);
                 assert_ne!(response.status(), 303, "{what}");
                 assert!(!response.status().is_server_error(), "{what}");
+                body_text(response).await;
             }
         }
     }

@@ -22,7 +22,10 @@ A project SHALL have:
   for a new project;
 - `privacy_notice`: optional plain text of at most 1024 bytes of UTF-8 after line endings are
   normalized to LF;
-- `security_contact`: optional, at most 254 Unicode scalar values, single line.
+- `security_contact`: optional, at most 254 Unicode scalar values, single line;
+- `theme`: one of `amber`, `green`, `teal`, `blue`, `indigo`, `violet`, `pink` and
+  `graphite` (web-ui: Project themes), `amber` for a new project. The settings form SHALL
+  always submit it; a missing or other value SHALL be answered 422 naming the field.
 
 "Single line" SHALL mean no character of Unicode category Cc, no U+2028 or U+2029, and none of
 the invisible or bidirectional format characters U+00AD, U+061C, U+180E, U+200B–U+200F,
@@ -39,7 +42,13 @@ SHALL never be reused, even after deletion.
 #### Scenario: Defaults of a new project
 
 - **WHEN** the admin creates project `demo` named `Demo app` with no other input
-- **THEN** it has no custom domain, screenshots, feature requests and email verification are off, and +1 is on
+- **THEN** it has no custom domain, screenshots, feature requests and email verification are off, +1 is on and its theme is `amber`
+
+#### Scenario: Attacker-controlled theme values
+
+- **WHEN** the admin's browser submits the settings with theme `Teal`, `teal` with a trailing space, `teal" onload="x`, an empty value, none, or two `theme` fields
+- **THEN** each gets 422, the project is unchanged and no audit entry is written; all but the last name the field (two fields get the generic 422 of any malformed form)
+- **AND** a valid change to `teal` records one `project.update`
 
 ### Requirement: Project administration
 

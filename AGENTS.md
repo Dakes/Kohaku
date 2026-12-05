@@ -170,7 +170,7 @@ nodejs in the devShell. Anything needing a browser runs in Docker.
 
 Dev-only code lives behind the `dev` feature, which must never reach a release build
 (a `compile_error!` enforces it). Never loosen the release CSP or headers for dev
-convenience; the dev CSP only adds `connect-src 'self'`.
+convenience; the dev CSP is the release CSP.
 
 ## Releases
 

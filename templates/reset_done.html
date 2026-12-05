@@ -1,7 +1,8 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 {% block title %}Password changed{% endblock %}
-{% block content %}
-<h1>Password changed</h1>
-<p>Your new password is set, and every session of the account was signed out.
-<a href="/admin/login">Sign in</a> with it; two-factor login is unchanged.</p>
+{% block card %}
+<div class="alert alert-success">{% include "icons/circle-check.svg" %}<div><strong>Password changed</strong></div></div>
+<p>Your new password is set, and every session of the account was signed out. Sign in
+with it; two-factor login is unchanged.</p>
+<a class="btn btn-primary btn-full" href="/admin/login">Sign in</a>
 {% endblock %}

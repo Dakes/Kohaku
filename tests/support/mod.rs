@@ -205,11 +205,87 @@ pub fn from_peer(mut request: Request<Body>, peer: &str) -> Request<Body> {
     request
 }
 
+/// The body as text; an HTML page is also checked against the CSP's rules.
 pub async fn body_text(response: Response<Body>) -> String {
+    let html = header_values(&response, "content-type")
+        .first()
+        .is_some_and(|value| value.starts_with("text/html"));
     let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
-    String::from_utf8(bytes.to_vec()).unwrap()
+    let text = String::from_utf8(bytes.to_vec()).unwrap();
+    if html {
+        assert_within_csp(&text);
+    }
+    text
+}
+
+/// web-ui: Pages stay within the Content Security Policy: no `style` attribute or
+/// element, no inline script, no event handler, no `data:` or `javascript:` URL. User
+/// text is escaped, so every `<` of a page opens markup.
+pub fn assert_within_csp(page: &str) {
+    for tag in page.split('<').skip(1) {
+        let tag = &tag[..tag.find('>').unwrap_or(tag.len())];
+        if tag.starts_with('/') || tag.starts_with('!') {
+            continue;
+        }
+        let name: String = tag
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        assert_ne!(name, "style", "a <style> element: <{tag}>");
+        let attributes = attributes(&tag[name.len()..]);
+        if name == "script" {
+            assert!(
+                attributes.iter().any(|(n, _)| n == "src"),
+                "an inline script: <{tag}>"
+            );
+        }
+        for (attribute, value) in attributes {
+            assert_ne!(attribute, "style", "a style attribute: <{tag}>");
+            assert!(!attribute.starts_with("on"), "an event handler: <{tag}>");
+            let value = value.trim_start().to_ascii_lowercase();
+            assert!(
+                !value.starts_with("data:") && !value.starts_with("javascript:"),
+                "a data: or javascript: URL: <{tag}>"
+            );
+        }
+    }
+}
+
+/// The attributes of a tag's inside, names lowercased; values keep their quotes off.
+fn attributes(mut rest: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    loop {
+        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || c == '/');
+        if rest.is_empty() {
+            return found;
+        }
+        let end = rest
+            .find(|c: char| c.is_whitespace() || c == '=' || c == '/')
+            .unwrap_or(rest.len());
+        let name = rest[..end].to_ascii_lowercase();
+        rest = rest[end..].trim_start();
+        let mut value = String::new();
+        if let Some(after) = rest.strip_prefix('=') {
+            let after = after.trim_start();
+            let (text, remaining) = match after.chars().next() {
+                Some(quote @ ('"' | '\'')) => {
+                    let body = &after[1..];
+                    let close = body.find(quote).unwrap_or(body.len());
+                    (&body[..close], &body[(close + 1).min(body.len())..])
+                }
+                _ => {
+                    let close = after.find(char::is_whitespace).unwrap_or(after.len());
+                    (&after[..close], &after[close..])
+                }
+            };
+            value = text.to_owned();
+            rest = remaining;
+        }
+        found.push((name, value));
+    }
 }
 
 /// Every value of a response header, as text.

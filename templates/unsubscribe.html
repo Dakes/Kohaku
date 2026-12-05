@@ -1,11 +1,11 @@
-{% extends "base.html" %}
+{% extends "auth_base.html" %}
 {% block title %}{{ heading }}{% endblock %}
-{% block content %}
+{% block card %}
 <h1>{{ heading }}</h1>
 <p>{{ text }}</p>
 {%- if let Some(action) = action %}
-<form method="post" action="{{ action }}" class="stacked">
-<button type="submit">Stop the mail</button>
+<form method="post" action="{{ action }}" class="form">
+<button type="submit" class="btn btn-primary btn-full">Stop the mail</button>
 </form>
 {%- endif %}
 {% endblock %}

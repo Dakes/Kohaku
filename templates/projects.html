@@ -1,32 +1,53 @@
 {% extends "admin_base.html" %}
 {% block title %}Projects{% endblock %}
 {% block admin %}
+<nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/admin">Dashboard</a></li><li aria-current="page">Projects</li></ol></nav>
+<div class="page-head">
+<div>
 <h1>Projects</h1>
+<p class="lead">Every project of this instance, with its settings.</p>
+</div>
+</div>
+<div class="stack">
+<div>
 {%- if projects.is_empty() %}
-<p>No projects yet.</p>
+<div class="empty">{% include "icons/folder.svg" %}<p>No projects yet.</p></div>
 {%- else %}
-<table class="list">
-<thead><tr><th>Slug</th><th>Name</th><th>Custom domain</th></tr></thead>
+<div class="table-wrap">
+<table class="table">
+<thead><tr><th>Name</th><th>Slug</th><th>Custom domain</th><th><span class="visually-hidden">Links</span></th></tr></thead>
 <tbody>
 {%- for project in projects %}
-<tr><td><a href="/admin/p/{{ project.slug }}/settings">{{ project.slug }}</a></td><td>{{ project.settings.name }}</td><td>{% if let Some(host) = project.settings.public_host %}{{ host }}{% endif %}</td></tr>
+<tr><td><a href="/admin/p/{{ project.slug }}">{{ project.settings.name }}</a></td><td><code>{{ project.slug }}</code></td><td>{% if let Some(host) = project.settings.public_host %}{{ host }}{% else %}<span class="help">none</span>{% endif %}</td><td class="nowrap"><a class="btn btn-sm btn-quiet" href="/admin/p/{{ project.slug }}/settings">{% include "icons/settings.svg" %}Settings</a></td></tr>
 {%- endfor %}
 </tbody>
 </table>
+</div>
 {%- endif %}
-
+</div>
+<div>
+<form method="post" action="/admin/projects" class="card form form-narrow" id="new">
 <h2>New project</h2>
 {%- if let Some(error) = error %}
-<p class="error" role="alert">{{ error }}</p>
+<div class="alert alert-error" role="alert" id="form-error">{% include "icons/alert.svg" %}<div>{{ error }}</div></div>
 {%- endif %}
-<form method="post" action="/admin/projects" class="stacked">
 <input type="hidden" name="csrf" value="{{ nav.csrf }}">
-<label for="slug">Slug: a-z, 0-9 and '-', at most 40 characters. It cannot be changed later.</label>
-<input id="slug" name="slug" value="{{ form.slug }}" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" autocomplete="off" spellcheck="false">
+<div class="field">
+<label for="slug">Slug</label>
+<input id="slug" name="slug" value="{{ form.slug }}" required maxlength="40" pattern="[a-z0-9][a-z0-9\-]*" autocomplete="off" spellcheck="false" placeholder="my-app"{% if error_field == "slug" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+<p class="help">a-z, 0-9 and '-', at most 40 characters. It cannot be changed later.</p>
+</div>
+<div class="field">
 <label for="name">Name</label>
-<input id="name" name="name" value="{{ form.name }}" required maxlength="80" autocomplete="off">
-<label for="public_host">Custom domain (optional; point its DNS at this server first)</label>
-<input id="public_host" name="public_host" value="{{ form.public_host }}" maxlength="253" autocomplete="off" spellcheck="false">
-<button type="submit">Create the project</button>
+<input id="name" name="name" value="{{ form.name }}" required maxlength="80" autocomplete="off"{% if error_field == "name" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+</div>
+<div class="field">
+<label for="public_host">Custom domain</label>
+<input id="public_host" name="public_host" value="{{ form.public_host }}" maxlength="253" autocomplete="off" spellcheck="false"{% if error_field == "public_host" %} aria-invalid="true" aria-describedby="form-error"{% endif %}>
+<p class="help">Optional. Point its DNS at this server first.</p>
+</div>
+<button type="submit" class="btn btn-primary">{% include "icons/plus.svg" %}Create the project</button>
 </form>
+</div>
+</div>
 {% endblock %}

@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Extension, Form};
 use serde::Deserialize;
 
-use super::Nav;
+use super::{Nav, Section};
 use crate::audit::Actor;
 use crate::auth::access::ProjectAccess;
 use crate::auth::session::{SessionUser, see_other};
@@ -17,8 +17,8 @@ use crate::db::migrate::DbFailure;
 use crate::http::errors::OwnBody;
 use crate::pages::{Chrome, html};
 use crate::projects::{
-    self, Problem, Project, ProjectError, Settings, parse_host, parse_name, parse_privacy_notice,
-    parse_security_contact, parse_slug,
+    self, Problem, Project, ProjectError, Settings, Theme, parse_host, parse_name,
+    parse_privacy_notice, parse_security_contact, parse_slug,
 };
 use crate::routing::AppState;
 use crate::routing::hosts::refresh;
@@ -55,6 +55,8 @@ pub struct SettingsForm {
     privacy_notice: String,
     #[serde(default)]
     security_contact: String,
+    #[serde(default)]
+    theme: String,
 }
 
 impl SettingsForm {
@@ -69,6 +71,7 @@ impl SettingsForm {
             plus_one_enabled: on(settings.plus_one_enabled),
             privacy_notice: settings.privacy_notice.clone().unwrap_or_default(),
             security_contact: settings.security_contact.clone().unwrap_or_default(),
+            theme: settings.theme.as_str().to_owned(),
         }
     }
 
@@ -82,6 +85,7 @@ impl SettingsForm {
             plus_one_enabled: self.plus_one_enabled.is_some(),
             privacy_notice: parse_privacy_notice(&self.privacy_notice)?,
             security_contact: parse_security_contact(&self.security_contact)?,
+            theme: Theme::parse(&self.theme)?,
         })
     }
 }
@@ -100,6 +104,8 @@ struct ListPage {
     projects: Vec<Project>,
     form: CreateForm,
     error: Option<&'static str>,
+    /// The field the error is about, marked for assistive technology.
+    error_field: &'static str,
 }
 
 #[derive(Template)]
@@ -108,8 +114,13 @@ struct SettingsPage {
     chrome: Chrome,
     nav: Nav,
     slug: String,
+    /// The stored name, for the breadcrumbs; the form may hold a refused one.
+    name: String,
+    public_url: String,
+    themes: [Theme; 8],
     form: SettingsForm,
     error: Option<&'static str>,
+    error_field: &'static str,
     delete_error: Option<&'static str>,
 }
 
@@ -163,19 +174,24 @@ async fn list_page(
     app: &AppState,
     user: &SessionUser,
     form: CreateForm,
-    error: Option<&'static str>,
+    error: Option<Problem>,
 ) -> Response {
     let projects = app
         .db
         .read(|conn| projects::list(conn).map_err(DbFailure::from))
         .await;
+    let nav = match Nav::load(app, user, Section::Projects, None).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     let page = match projects {
         Ok(projects) => ListPage {
-            chrome: Chrome::new(),
-            nav: Nav::of(user),
+            chrome: Chrome::themed(nav.theme()),
+            nav,
             projects,
             form,
-            error,
+            error: error.map(|p| p.message),
+            error_field: error.map_or("", |p| p.field.name()),
         },
         Err(failure) => return server_error(&failure),
     };
@@ -207,7 +223,7 @@ pub async fn create(
     });
     let (slug, settings) = match parsed {
         Ok(parsed) => parsed,
-        Err(problem) => return list_page(&app, &user, form, Some(problem.message)).await,
+        Err(problem) => return list_page(&app, &user, form, Some(problem)).await,
     };
     let (actor, now, new_slug) = (actor(&user), app.clock.unix(), slug.clone());
     let created = app
@@ -219,26 +235,33 @@ pub async fn create(
             publish(&app).await;
             to_settings(&slug)
         }
-        Err(ProjectError::Invalid(problem)) => {
-            list_page(&app, &user, form, Some(problem.message)).await
-        }
+        Err(ProjectError::Invalid(problem)) => list_page(&app, &user, form, Some(problem)).await,
         Err(ProjectError::Database(failure)) => server_error(&failure),
     }
 }
 
-fn settings_page(
+async fn settings_page(
+    app: &AppState,
     user: &SessionUser,
-    slug: String,
+    project: &Project,
     form: SettingsForm,
-    error: Option<&'static str>,
+    error: Option<Problem>,
     delete_error: Option<&'static str>,
 ) -> Response {
+    let nav = match Nav::load(app, user, Section::Projects, Some(&project.slug)).await {
+        Ok(nav) => nav,
+        Err(response) => return *response,
+    };
     let page = SettingsPage {
-        chrome: Chrome::new(),
-        nav: Nav::of(user),
-        slug,
+        chrome: Chrome::themed(nav.theme()),
+        nav,
+        slug: project.slug.clone(),
+        name: project.settings.name.clone(),
+        public_url: project.public_home(),
+        themes: Theme::ALL,
         form,
-        error,
+        error: error.map(|p| p.message),
+        error_field: error.map_or("", |p| p.field.name()),
         delete_error,
     };
     if error.is_some() || delete_error.is_some() {
@@ -255,13 +278,10 @@ pub async fn settings(
     Extension(access): Extension<ProjectAccess>,
 ) -> Response {
     match find(&app, &access).await {
-        Ok(Some(project)) => settings_page(
-            &user,
-            project.slug,
-            SettingsForm::of(&project.settings),
-            None,
-            None,
-        ),
+        Ok(Some(project)) => {
+            let form = SettingsForm::of(&project.settings);
+            settings_page(&app, &user, &project, form, None, None).await
+        }
         Ok(None) => StatusCode::NOT_FOUND.into_response(),
         Err(failure) => server_error(&failure),
     }
@@ -283,7 +303,7 @@ pub async fn save(
     let settings = match form.parse(&app) {
         Ok(settings) => settings,
         Err(problem) => {
-            return settings_page(&user, project.slug, form, Some(problem.message), None);
+            return settings_page(&app, &user, &project, form, Some(problem), None).await;
         }
     };
     let (actor, now, id) = (actor(&user), app.clock.unix(), project.id);
@@ -299,7 +319,7 @@ pub async fn save(
             to_settings(&project.slug)
         }
         Err(ProjectError::Invalid(problem)) => {
-            settings_page(&user, project.slug, form, Some(problem.message), None)
+            settings_page(&app, &user, &project, form, Some(problem), None).await
         }
         Err(ProjectError::Database(failure)) => server_error(&failure),
     }
@@ -319,7 +339,7 @@ pub async fn delete(
     };
     if form.confirm != project.slug {
         let current = SettingsForm::of(&project.settings);
-        return settings_page(&user, project.slug, current, None, Some(CONFIRM_FAILED));
+        return settings_page(&app, &user, &project, current, None, Some(CONFIRM_FAILED)).await;
     }
     let (actor, now, id) = (actor(&user), app.clock.unix(), project.id);
     let deleted = app
