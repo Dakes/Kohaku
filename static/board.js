@@ -1,7 +1,7 @@
-// The maintainer board (report-board: Moving cards): a card moves in place, by dragging it
-// onto an allowed column or from its menu. Its form is posted with back=none and only 204
-// counts as done; anything else puts the card back. Without this script the menus post
-// normally and the board reloads.
+// The maintainer board (report-board: Moves in place, Dragging cards): a card moves in
+// place, by dragging it onto an allowed column or from its menu. Its form is posted with
+// back=none and only 204 counts as done; anything else puts the card back. Without this
+// script the menus post normally and the board reloads.
 "use strict";
 (() => {
   const board = document.querySelector(".board[data-board=admin]");

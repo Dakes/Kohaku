@@ -15,9 +15,7 @@ its normalized host equals a host-map entry exactly:
 
 - normalization removes one trailing `:` plus one or more ASCII digits and lowercases ASCII
   letters, nothing else (no trailing-dot removal, percent-decoding or IDN conversion);
-- a missing, empty or repeated `Host` header counts as an unknown host;
-- no other header (`X-Forwarded-Host`, `X-Forwarded-Proto`, `Forwarded`, `X-Real-IP`, …) SHALL
-  influence the chosen router, whether the host is known, or the project a router is bound to.
+- a missing, empty or repeated `Host` header counts as an unknown host.
 
 #### Scenario: Mixed case and a port are normalized
 
@@ -28,6 +26,12 @@ its normalized host equals a host-map entry exactly:
 
 - **WHEN** an attacker sends `Host` `kohaku.example.org.`, `kohaku.example.org:x` or `evil.example@kohaku.example.org`, two `Host` headers (`kohaku.example.org`, `evil.example`), or none
 - **THEN** each response is 421
+
+### Requirement: Only Host selects the router
+
+No header other than `Host` (`X-Forwarded-Host`, `X-Forwarded-Proto`, `Forwarded`, `X-Real-IP`,
+…) SHALL influence the chosen router, whether the host is known, or the project a router is
+bound to.
 
 #### Scenario: Attacker relies on forwarded headers
 
@@ -71,34 +75,35 @@ contain the `Host` value.
 Exactly two paths, `/healthz` and `/.well-known/kohaku/tls-ask`, SHALL be matched by exact path
 before host routing, for every `Host` including unknown hosts, IP literals and none. They SHALL
 never answer 421; they SHALL answer GET and HEAD, and 405 to any other method. No other path,
-including others under `/.well-known/kohaku/`, SHALL be matched before host routing. They SHALL
-belong to no rate-limit class: no token, no 429, no client-address resolution. The `operations`
-capability specifies the `/healthz` response.
+including others under `/.well-known/kohaku/`, SHALL be matched before host routing. The
+`operations` capability specifies the `/healthz` response.
 
 #### Scenario: Probes with internal Host values
 
 - **WHEN** `kohaku healthcheck` sends `GET /healthz` with `Host: 127.0.0.1:8080`, and the reverse proxy sends a TLS ask with `Host: kohaku:8080`
 - **THEN** the endpoints answer, neither status is 421, and no client-address warning is logged
 
-#### Scenario: Attacker exceeds the read budget on internal endpoints
-
-- **WHEN** an attacker sends 1 000 requests to each internal endpoint within one minute from one IPv4 address (`read` allows 300 per minute)
-- **THEN** no response is 429, and a following `GET /` on the main host from that address is not rate limited
-
 #### Scenario: Attacker probes around the internal endpoints
 
 - **WHEN** an attacker sends `GET /.well-known/kohaku/other` and `GET /healthz/x` with `Host: evil.example`, and `POST` to each endpoint
 - **THEN** the GETs get 421 and the POSTs get 405
+
+### Requirement: Internal endpoints are not rate limited
+
+The two internal endpoints SHALL belong to no rate-limit class: no token, no 429, no
+client-address resolution.
+
+#### Scenario: Attacker exceeds the read budget on internal endpoints
+
+- **WHEN** an attacker sends 1 000 requests to each internal endpoint within one minute from one IPv4 address (`read` allows 300 per minute)
+- **THEN** no response is 429, and a following `GET /` on the main host from that address is not rate limited
 
 ### Requirement: TLS ask answers only for configured project hosts
 
 `GET /.well-known/kohaku/tls-ask` SHALL answer 200 only when the query string has exactly one
 `domain` parameter whose decoded value, normalized as `Host` is, is a project host in the host
 map; otherwise 404, including for the main host, an unknown name, and a missing, empty or
-repeated `domain`. It SHALL decide from the in-memory map alone,
-without a database query; each status has one fixed body for every name, with no project data
-(id, slug, name); requests SHALL NOT be logged individually and the queried name SHALL NOT appear
-in logs.
+repeated `domain`. It SHALL decide from the in-memory map alone, without a database query.
 
 #### Scenario: Configured project host in mixed case with a port
 
@@ -109,6 +114,11 @@ in logs.
 
 - **WHEN** with that project host, the ask names the main host or `evil.example`, has no query, or is `?domain=` or `?domain=bugs.example.net&domain=evil.example`
 - **THEN** each response is 404
+
+### Requirement: TLS ask reveals nothing
+
+Each TLS ask status SHALL have one fixed body for every name, with no project data (id, slug,
+name); requests SHALL NOT be logged individually and the queried name SHALL NOT appear in logs.
 
 #### Scenario: Attacker enumerates names
 
@@ -122,17 +132,29 @@ The main router SHALL serve only the landing page at `/`, the assets under `/sta
 `/admin` paths answer without a session), the projects capability's redirects under
 `/p/{slug}`, and the routes later capabilities add; every other path gets 404. Only the main
 host SHALL serve the admin area and the login, invite, reset, setup and unsubscribe pages.
-Routes of a `dev` build (distribution capability) SHALL be absent without the `dev` feature,
-on this router and on project routers. The landing page SHALL be 200 HTML, identical
-whatever the query string or headers, with no project, report, user or configuration data (no
-project names, slugs, hosts or counts, no configured values) and no cookie. It SHALL change no
-state: a `POST /` that passes every `http-security` and `request-limits` check (Fetch-Metadata
-and Origin, multipart, body cap) gets 405.
 
 #### Scenario: Attacker probes for the admin area
 
 - **WHEN** an attacker without a session requests `GET /admin`, `/admin/users`, `/p/demo` and `/p/demo/api/v1/reports` on the main host
 - **THEN** both `/admin` paths get the same `303` to `/admin/login`, and, with no project `demo`, both `/p/` paths get 404 with the status and body of `GET /does-not-exist`
+
+### Requirement: Dev routes only in dev builds
+
+Routes of a `dev` build (distribution capability) SHALL be absent without the `dev` feature,
+on the main router and on project routers.
+
+#### Scenario: Release build has no dev routes
+
+- **WHEN** a build without the `dev` feature receives `GET /dev/boot-id` and `GET /static/dev-reload.js` on the main host and on project host `bugs.example.net`
+- **THEN** each response is 404
+
+### Requirement: Landing page
+
+The landing page SHALL be 200 HTML, identical whatever the query string or headers, with no
+project, report, user or configuration data (no project names, slugs, hosts or counts, no
+configured values) and no cookie. It SHALL change no state: a `POST /` that passes every
+`http-security` and `request-limits` check (Fetch-Metadata and Origin, multipart, body cap)
+gets 405.
 
 #### Scenario: Attacker tries to reflect input into the landing page
 
@@ -162,14 +184,18 @@ later capabilities add to it; every other path gets 404.
 Kohaku SHALL serve its static assets under `/static/` with identical bytes on the main host and
 every project host. Each asset path SHALL contain a hash of its content, and pages SHALL reference
 assets only by these paths, except `/static/dev-reload.js`, which only a `dev` build serves and
-references. Stylesheets SHALL be served as `text/css`, scripts as `text/javascript`. Without the
-`dev` feature the asset set is fixed at build time: a `/static/` path naming no asset in it,
-including an outdated hash, SHALL get 404, and no `/static/` request SHALL read the filesystem.
+references. Stylesheets SHALL be served as `text/css`, scripts as `text/javascript`.
 
 #### Scenario: Stylesheet on both hosts
 
 - **WHEN** a client requests the landing page's stylesheet on the main host and on project host `bugs.example.net`
 - **THEN** both responses are 200 with `Content-Type` `text/css` and identical bodies
+
+### Requirement: Asset set is fixed at build time
+
+Without the `dev` feature the asset set SHALL be fixed at build time: a `/static/` path naming
+no asset in it, including an outdated hash, SHALL get 404, and no `/static/` request SHALL read
+the filesystem.
 
 #### Scenario: Attacker requests stale or traversal paths
 
@@ -198,9 +224,7 @@ Token-bearing (setup, invite, reset) and unsubscribe links SHALL always use the 
 
 Kohaku SHALL set cookies only in main-router responses, each named `__Host-…` with `Secure`,
 `Path=/` and no `Domain`. Project routers, 421 responses and internal endpoints SHALL NOT send
-`Set-Cookie`; state project-host pages need (proof-of-work challenges, one-time-code
-verification ids, verified-email tokens) SHALL travel in form fields or JSON bodies, never in
-cookies. The only cookies SHALL be `__Host-kohaku_session` and `__Host-kohaku_device`
+`Set-Cookie`. The only cookies SHALL be `__Host-kohaku_session` and `__Host-kohaku_device`
 (admin-auth), set only by a successful login and expired only by logout; no other response
 SHALL contain `Set-Cookie`.
 
@@ -208,3 +232,13 @@ SHALL contain `Set-Cookie`.
 
 - **WHEN** a client requests every route on the main host (a failed login included), on project host `bugs.example.net` with `Cookie: __Host-kohaku_session=forged`, on an unknown host and on both internal endpoints, then logs in successfully and logs out
 - **THEN** only the successful login and the logout responses contain `Set-Cookie`, each cookie named `__Host-kohaku_…` with `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` and no `Domain`
+
+### Requirement: Project-host state is never in cookies
+
+State project-host pages need (proof-of-work challenges, one-time-code verification ids,
+verified-email tokens) SHALL travel in form fields or JSON bodies, never in cookies.
+
+#### Scenario: Reporter flow on a project host
+
+- **WHEN** a reporter on project host `bugs.example.net` loads the report form, requests a one-time code, verifies it and submits a report
+- **THEN** no response contains `Set-Cookie`, and the proof-of-work challenge, verification id and verified-email token travel only in form fields or JSON bodies

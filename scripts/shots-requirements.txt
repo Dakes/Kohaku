@@ -1,11 +1,7 @@
 # The Playwright client for scripts/shots.py, pinned with hashes (x86_64 and aarch64 wheels).
-playwright==1.55.0 \
-    --hash=sha256:c6d4d8f6f8c66c483b0835569c7f0caa03230820af8e500c181c93509c92d831 \
-    --hash=sha256:29a0777c4ce1273acf90c87e4ae2fe0130182100d99bcd2ae5bf486093044838
-greenlet==3.2.5 \
-    --hash=sha256:45fcea7b697b91290b36eafc12fff479aca6ba6500d98ef6f34d5634c7119cbe \
-    --hash=sha256:393c03c26c865f17f31d8db2f09603fadbe0581ad85a5d5908b131549fc38217
-pyee==13.0.1 \
-    --hash=sha256:af2f8fede4171ef667dfded53f96e2ed0d6e6bd7ee3bb46437f77e3b57689228
-typing_extensions==4.16.0 \
-    --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+playwright==1.65.3 \
+    --hash=sha256:e1615b0858acfc20ca2b81bfdb74a0792a5e614889f296300d222446a55a77bf \
+    --hash=sha256:ab3661382c10e654ac9fb5623958d8d349d1971e078ee9ac58fe78f19395413f
+greenlet==3.5.6 \
+    --hash=sha256:975736b002ed080d124cf81a79cb7e05cb26d6b3f5c7a7b651c0fcce70353aa1 \
+    --hash=sha256:e85880b538e59a59f55117b81f208a6660ad5ac328aad9305f812d9b8bc67a0f

@@ -10,23 +10,34 @@ Maintainers).
 
 ### Requirement: New-report mail
 
-When a submission creates a pending report, Kohaku SHALL, in the same transaction, make sure
-each recipient of that project has one unsent "reports waiting" mail for it. Recipients are
-the admin and the maintainers granted the project, each only while the account is enabled,
-has a password, and has not opted out for that project. If the recipient already has an
-unsent one for the project, Kohaku SHALL update its count instead of adding a mail; otherwise
-it SHALL queue one due no earlier than 10 minutes after the last one sent to that recipient
-for that project. So each recipient gets at most one such mail per project per 10 minutes.
-
-The mail SHALL contain only fixed wording, the project's name, the number of pending reports
-in the project when the mail was last updated, and the link to the project's pending list on
-the main host; no title, body, reporter data or other user-supplied text. It SHALL have normal
-priority and expire 24 hours after queuing.
+When a submission creates a pending report, Kohaku SHALL in the same transaction make sure each
+recipient of the project has one unsent "reports waiting" mail for it: if one exists, update
+its count instead of adding a mail; otherwise queue one due no earlier than 10 minutes after the
+last one sent to that recipient for that project. So each recipient gets at most one such mail
+per project per 10 minutes.
 
 #### Scenario: Spam wave becomes one mail
 
 - **WHEN** 500 reports arrive in project demo within 5 minutes
 - **THEN** each recipient has at most one mail for demo sent in any 10 minutes, and the next one states the current number of pending reports
+
+### Requirement: New-report mail recipients
+
+The recipients of a project's "reports waiting" mail SHALL be the admin and the maintainers
+granted the project, each only while the account is enabled, has a password and has not opted
+out for that project.
+
+#### Scenario: Only active, opted-in accounts receive the mail
+
+- **WHEN** a submission creates a pending report in project demo, granted to an enabled maintainer, a disabled one, an invited one without a password and one who switched demo off, and not to a fifth maintainer
+- **THEN** only the admin and the enabled maintainer have an unsent "reports waiting" mail for demo
+
+### Requirement: New-report mail content
+
+The "reports waiting" mail SHALL contain only fixed wording, the project's name, the number of
+pending reports in the project when the mail was last updated, and the link to the project's
+pending list on the main host; no title, body, reporter data or other user-supplied text. It
+SHALL have normal priority and expire 24 hours after queuing.
 
 #### Scenario: Attacker text never reaches a mailbox
 

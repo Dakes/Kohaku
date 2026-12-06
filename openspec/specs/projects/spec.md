@@ -16,39 +16,68 @@ A project SHALL have:
 - `slug`: `[a-z0-9][a-z0-9-]{0,39}`, unique, set at creation and never changed;
 - `name`: 1–80 Unicode scalar values after removing surrounding whitespace, single line;
 - `public_host`: optional, see "Custom domains";
-- switches, each off unless the admin turns it on: `screenshots_enabled`,
-  `features_enabled` (reporters may file feature requests as well as bugs),
-  `require_email` (reporters verify an email address), and `plus_one_enabled`, which is on
-  for a new project;
 - `privacy_notice`: optional plain text of at most 1024 bytes of UTF-8 after line endings are
   normalized to LF;
-- `security_contact`: optional, at most 254 Unicode scalar values, single line;
-- `theme`: one of `amber`, `green`, `teal`, `blue`, `indigo`, `violet`, `pink` and
-  `graphite` (web-ui: Project themes), `amber` for a new project. The settings form SHALL
-  always submit it; a missing or other value SHALL be answered 422 naming the field.
-
-"Single line" SHALL mean no character of Unicode category Cc, no U+2028 or U+2029, and none of
-the invisible or bidirectional format characters U+00AD, U+061C, U+180E, U+200B–U+200F,
-U+202A–U+202E, U+2060–U+2064, U+2066–U+206F, U+FEFF, U+FFF9–U+FFFB and U+E0000–U+E007F.
-`privacy_notice` SHALL follow the same rule except that LF is allowed. A violation SHALL
-be answered 422 with the form and a message naming the field, changing nothing. Project ids
-SHALL never be reused, even after deletion.
+- `security_contact`: optional, at most 254 Unicode scalar values, single line.
 
 #### Scenario: Attacker-controlled text cannot hide in a project name
 
 - **WHEN** the admin's browser submits a name containing U+202E, a zero-width space, a tab or a line feed, or 81 characters, or a slug `Demo`, `-demo` or 41 characters long
 - **THEN** each gets 422 naming the field and no project is created or changed
 
+### Requirement: Project switches
+
+A project SHALL have switches, each off unless the admin turns it on: `screenshots_enabled`,
+`features_enabled` (reporters may file feature requests as well as bugs), `require_email`
+(reporters verify an email address), and `plus_one_enabled`, which is on for a new project.
+
 #### Scenario: Defaults of a new project
 
 - **WHEN** the admin creates project `demo` named `Demo app` with no other input
 - **THEN** it has no custom domain, screenshots, feature requests and email verification are off, +1 is on and its theme is `amber`
+
+### Requirement: Project theme
+
+A project SHALL have a `theme`: one of `amber`, `green`, `teal`, `blue`, `indigo`, `violet`,
+`pink` and `graphite` (web-ui: Project themes), `amber` for a new project. The settings form
+SHALL always submit it; a missing or other value SHALL be answered 422 naming the field.
 
 #### Scenario: Attacker-controlled theme values
 
 - **WHEN** the admin's browser submits the settings with theme `Teal`, `teal` with a trailing space, `teal" onload="x`, an empty value, none, or two `theme` fields
 - **THEN** each gets 422, the project is unchanged and no audit entry is written; all but the last name the field (two fields get the generic 422 of any malformed form)
 - **AND** a valid change to `teal` records one `project.update`
+
+### Requirement: Single-line text
+
+"Single line" SHALL mean no character of Unicode category Cc, no U+2028 or U+2029, and none of
+the invisible or bidirectional format characters U+00AD, U+061C, U+180E, U+200B–U+200F,
+U+202A–U+202E, U+2060–U+2064, U+2066–U+206F, U+FEFF, U+FFF9–U+FFFB and U+E0000–U+E007F.
+`privacy_notice` SHALL follow the same rule except that LF is allowed.
+
+#### Scenario: Line breaks in the privacy notice
+
+- **WHEN** the admin saves a privacy notice of two lines separated by a line feed, then one containing U+2028, a tab or U+200B
+- **THEN** the first is saved; each of the others gets 422 naming the field
+
+### Requirement: Invalid project fields
+
+A project field value that breaks its rules SHALL be answered 422 with the form and a message
+naming the field, changing nothing.
+
+#### Scenario: One bad field among several changes
+
+- **WHEN** the admin submits the settings of project demo with a new security contact and an 81-character name
+- **THEN** the answer is 422 with the form and a message naming the name field, and neither the name nor the security contact changes
+
+### Requirement: Project ids
+
+Project ids SHALL never be reused, even after deletion.
+
+#### Scenario: Deleted project's id stays retired
+
+- **WHEN** the admin deletes project demo, the project with the highest id, and then creates project demo2
+- **THEN** demo2 does not get demo's id
 
 ### Requirement: Project administration
 
@@ -57,14 +86,17 @@ Only the admin SHALL list, create, change and delete projects, on the main host 
 SHALL answer 404, the same as a nonexistent path. `/admin` SHALL list every project for
 the admin. Creating, changing and deleting SHALL each record one audit entry
 (`project.create`, `project.update`, `project.delete`, target type `project`, the project's
-id) in the same transaction. Deleting SHALL require typing the project's slug into the
-confirmation form and SHALL remove the project and everything stored for it; a wrong or
-missing slug SHALL change nothing.
+id) in the same transaction.
 
 #### Scenario: Maintainer probes the project settings
 
 - **WHEN** a signed-in maintainer requests `/admin/projects`, `/admin/p/demo/settings` and posts to `/admin/p/demo/delete` with a valid CSRF token
 - **THEN** the GETs get 404 with the body of a nonexistent `/admin` path, the POST gets 404, and nothing changes
+
+### Requirement: Project deletion
+
+Deleting a project SHALL require typing its slug into the confirmation form and SHALL remove
+the project and everything stored for it; a wrong or missing slug SHALL change nothing.
 
 #### Scenario: Deletion needs the slug
 
@@ -75,21 +107,24 @@ missing slug SHALL change nothing.
 
 A `public_host` SHALL be a DNS name under the configuration capability's host rules with at
 least one dot, not the main host, and unique across projects; the admin's input SHALL have
-surrounding whitespace removed and ASCII letters lowercased before these checks. Kohaku
-SHALL add it to the host map (host-routing) for that project as soon as the change that sets
-it commits, and remove the old one, so the old host gets 421 and TLS asks for it 404 from
-then on. Changes made by another process (the CLI) SHALL reach a running server's host map
-within 2 seconds, without a restart.
-
-#### Scenario: Attacker claims someone else's domain
-
-- **WHEN** DNS for `evil.example` points at the server but no project has it, and later the admin moves project A from `bugs.example.net` to `bugs.example.org`
-- **THEN** tls-ask answers 404 for `evil.example`; after the move it answers 404 for `bugs.example.net` and 200 for `bugs.example.org`, and requests with `Host: bugs.example.net` get 421
+surrounding whitespace removed and ASCII letters lowercased before these checks.
 
 #### Scenario: Invalid or taken hosts
 
 - **WHEN** the admin enters `192.0.2.1`, `localhost`, the main host, `bugs.example.net.` or the host of another project
 - **THEN** each gets 422 naming the field and nothing changes
+
+### Requirement: Host map updates
+
+Kohaku SHALL add a project's `public_host` to the host map (host-routing) for that project as
+soon as the change that sets it commits, and remove the old one, so the old host gets 421 and
+TLS asks for it 404 from then on. Changes made by another process (the CLI) SHALL reach a
+running server's host map within 2 seconds, without a restart.
+
+#### Scenario: Attacker claims someone else's domain
+
+- **WHEN** DNS for `evil.example` points at the server but no project has it, and later the admin moves project A from `bugs.example.net` to `bugs.example.org`
+- **THEN** tls-ask answers 404 for `evil.example`; after the move it answers 404 for `bugs.example.net` and 200 for `bugs.example.org`, and requests with `Host: bugs.example.net` get 421
 
 #### Scenario: CLI change reaches the running server
 

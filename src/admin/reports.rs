@@ -811,7 +811,8 @@ enum Back {
 }
 
 /// The fields of a move's form: each of `names` (and the `csrf` the guard checked) at
-/// most once, nothing else; `None` answers 400 (report-board: Priority, Moving cards).
+/// most once, nothing else; `None` answers 400 (report-board: Invalid priority requests,
+/// Move requests).
 fn move_fields<'a>(pairs: &'a [(String, String)], names: &[&str]) -> Option<MoveFields<'a>> {
     let mut found: Vec<(&str, &str)> = Vec::new();
     for (name, value) in pairs {
@@ -1016,7 +1017,7 @@ pub async fn change_status(
     .await
 }
 
-/// `POST …/priority`: none, low, medium, high or urgent (report-board: Priority).
+/// `POST …/priority`: none, low, medium, high or urgent (report-board: Setting the priority).
 pub async fn set_priority(
     State(app): State<AppState>,
     Extension(user): Extension<SessionUser>,

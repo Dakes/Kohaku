@@ -123,7 +123,7 @@ pub enum Headerless {
     Exempt,
 }
 
-/// Cross-origin reads (report-submission: Submission routes): only public GET API
+/// Cross-origin reads (report-submission: Cross-origin API access): only public GET API
 /// routes allow them, without credentials; no preflight ever gets CORS headers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cors {

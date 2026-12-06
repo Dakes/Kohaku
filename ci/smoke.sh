@@ -250,7 +250,7 @@ settings=$(curl_main --output /dev/null --write-out '%{http_code}' --cookie "$wo
     --header "Origin: https://$domain" --data-urlencode "csrf=$csrf" \
     --data-urlencode "name=Smoke demo" --data-urlencode "public_host=$project_host" \
     --data-urlencode "screenshots_enabled=on" --data-urlencode "plus_one_enabled=on" \
-    "https://$domain/admin/p/demo/settings")
+    --data-urlencode "theme=amber" "https://$domain/admin/p/demo/settings")
 [ "$settings" = 303 ] || fail "switching screenshots on: $settings"
 curl_project --fail "https://$project_host/new" | grep -q 'enctype="multipart/form-data"' \
     || fail "the form takes no screenshots"

@@ -23,3 +23,6 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
+    ignore:
+      # Pinned on purpose: 1.2 pulls ICU4X into lettre's IDNA (docs/dependencies.md).
+      - dependency-name: idna_adapter

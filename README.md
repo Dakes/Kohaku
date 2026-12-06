@@ -442,7 +442,7 @@ direnv allow            # or: load them automatically on cd (direnv + nix-direnv
 
 # Anywhere else
 rustup toolchain install                 # the toolchain from rust-toolchain.toml
-npm i -g @fission-ai/openspec@1.13.1     # the OpenSpec version the flake pins
+npm i -g @fission-ai/openspec@2.2.0      # the OpenSpec version the flake pins
 ```
 
 Elsewhere, also install `just`, `watchexec-cli` and `cargo-deny` with

@@ -58,8 +58,9 @@ So don't leave work hanging. Don't leave work for later, or follow ups, if it ca
 
 ## Spec-driven development
 
-Work goes through OpenSpec: propose (`/opsx:propose`), review, apply (`/opsx:apply`),
-archive (`/opsx:archive`). No feature code without an accepted change. If
+Work goes through OpenSpec: propose (`/openspec-propose`), review, apply
+(`/openspec-apply-change`), archive (`/openspec-archive-change`). No feature code without an
+accepted change. If
 implementation reveals the spec is wrong, update the change first, then the code.
 
 `docs/plans/2026-09-23-kohaku-design.md` is the design baseline until its content is
@@ -165,7 +166,7 @@ The maintainer's host runs **NixOS**; agents usually run in a non-Nix sandbox. B
 must work: the toolchain is pinned once in `rust-toolchain.toml` and used by both the
 Nix flake devShell and rustup. A new dev tool goes into the flake **and** is
 installable with cargo/rustup (or an exact pinned version otherwise). OpenSpec comes
-from nixpkgs in the flake; elsewhere `npm i -g @fission-ai/openspec@1.13.1`. No
+from nixpkgs in the flake; elsewhere `npm i -g @fission-ai/openspec@2.2.0`. No
 nodejs in the devShell. Anything needing a browser runs in Docker.
 
 Dev-only code lives behind the `dev` feature, which must never reach a release build

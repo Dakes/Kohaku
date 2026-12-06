@@ -2,7 +2,7 @@
   description = "Kohaku, a tiny self-hosted bug report inbox";
 
   inputs = {
-    # flake.lock pins a revision whose `openspec` is 1.13.1, the version AGENTS.md names.
+    # flake.lock pins a revision whose `openspec` is 2.2.0, the version AGENTS.md names.
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";

@@ -10,39 +10,52 @@ healthcheck, graceful shutdown and what logs may contain (design baseline §3 "C
 ### Requirement: Command-line commands
 
 The `kohaku` binary SHALL accept exactly `serve`, `healthcheck`, `backup <file>`, `backup -`,
-`restore <file>`, `restore -`, `restore --list`, `admin unlock --email <address>`,
-`admin reset-password --email <address>`, `admin create --email <address>`,
-`admin reset-2fa --email <address>`, `admin rekey`, `project create <slug> --name <name>` with an
-optional `--host <host>` after the name, `--version`, `--help` and `<command> --help`
-(`admin <subcommand> --help` and `project create --help` for the two-word commands), names and flags matched exactly, case included.
+`restore <file>`, `restore -`, `restore --list`, `admin unlock`, `admin reset-password`,
+`admin create` and `admin reset-2fa` (each followed by `--email <address>`), `admin rekey`,
+`project create <slug> --name <name>` with an optional `--host <host>` after the name,
+`--version`, `--help` and `<command> --help`, names and flags matched exactly, case included.
 
-- `--version` SHALL print `kohaku <version>\n` to stdout, `<version>` being the built version,
-  equal to the release tag without `v` (e.g. `1.0.0`); `--help` and `<command> --help` SHALL
-  print the usage text, naming every invocation, to stdout and run nothing. Both exit 0 with
-  no `KOHAKU_` variable, `/data` or network, and create or modify no file.
-- Every command SHALL exit 0 on success, 2 on a usage error and 1 on any other failure, whose
-  cause it first reports on its log stream.
-- Stdout SHALL carry only data (the `backup -` backup, the `restore --list` listing, the
-  links printed by `admin reset-password`, `admin create`, `admin reset-2fa` and
-  `admin rekey`, the `--version` and `--help` text), so `admin unlock`,
-  `project create`, `healthcheck`, `backup <file>`, `restore <file>` and
-  `restore -` write nothing there. Every command but `serve` SHALL log (warnings and errors
-  included) to stderr only; `serve`, which has no data output, SHALL log to stdout.
+#### Scenario: Malformed admin invocations
+
+- **WHEN** `kohaku admin`, `kohaku admin unlock`, `kohaku admin unlock --email`, `kohaku admin unlock --email a@b.test extra`, `kohaku admin unlock a@b.test` or `kohaku admin frobnicate` runs
+- **THEN** each prints the usage text to stderr and exits 2 without opening the database
+
+### Requirement: Version and help output
+
+`--version` SHALL print `kohaku <version>\n` to stdout, `<version>` being the built version,
+equal to the release tag without `v` (e.g. `1.0.0`). `--help` and `<command> --help`
+(`admin <subcommand> --help` and `project create --help` for the two-word commands) SHALL
+print the usage text, naming every invocation, to stdout and run nothing. Both SHALL exit 0
+with no `KOHAKU_` variable, `/data` or network, and create or modify no file.
 
 #### Scenario: Version and help need no configuration
 
 - **WHEN** `kohaku --version`, `kohaku --help` or `kohaku backup --help` runs with no `KOHAKU_` variable and no `/data`
 - **THEN** each exits 0 and creates no file; `--version` prints exactly `kohaku <version>\n` with empty stderr; the help names `serve`, `healthcheck`, `backup`, `restore`, `restore --list`, every `admin` subcommand and `project create`
 
+### Requirement: Exit statuses
+
+Every command SHALL exit 0 on success, 2 on a usage error and 1 on any other failure, whose
+cause it first reports on its log stream.
+
 #### Scenario: A refusal is a failure, not a usage error
 
 - **WHEN** `kohaku backup <file>` names an existing file, or `kohaku restore <file>` runs while `kohaku serve` holds the instance lock
 - **THEN** the exit status is 1, stderr names the cause and stdout is empty
 
-#### Scenario: Malformed admin invocations
+### Requirement: Stdout carries only data
 
-- **WHEN** `kohaku admin`, `kohaku admin unlock`, `kohaku admin unlock --email`, `kohaku admin unlock --email a@b.test extra`, `kohaku admin unlock a@b.test` or `kohaku admin frobnicate` runs
-- **THEN** each prints the usage text to stderr and exits 2 without opening the database
+Stdout SHALL carry only data (the `backup -` backup, the `restore --list` listing, the links
+printed by `admin reset-password`, `admin create`, `admin reset-2fa` and `admin rekey`, the
+`--version` and `--help` text), so `admin unlock`, `project create`, `healthcheck`,
+`backup <file>`, `restore <file>` and `restore -` write nothing there. Every command but
+`serve` SHALL log (warnings and errors included) to stderr only; `serve`, which has no data
+output, SHALL log to stdout.
+
+#### Scenario: Commands without data output keep stdout empty
+
+- **WHEN** `kohaku admin unlock --email a@b.test` for an existing account and `kohaku backup <file>` succeed, and `kohaku serve` starts
+- **THEN** the first two write nothing to stdout and all their log lines to stderr, and `serve` writes its log lines to stdout
 
 ### Requirement: Usage errors
 
@@ -59,11 +72,11 @@ outcome independent of whether the configuration is present or valid.
 ### Requirement: Backup and restore through standard streams
 
 `kohaku backup -` SHALL write to stdout exactly the backup `backup <file>` produces
-(data-storage) and nothing else, exit 0 only after its last byte, leave stdout empty when it
-fails before the first byte, and exit 1 when writing to stdout fails. `kohaku restore -`
-SHALL read stdin to end of input, then behave exactly as `restore <file>` does for that
-content (data-storage), every refusal included; an empty stdin or input that is not a
-complete SQLite database SHALL be refused with exit 1 and the database left unchanged.
+(data-storage) and nothing else, exit 0 only after its last byte, leave stdout empty if it
+fails before the first byte, and exit 1 if writing to stdout fails. `kohaku restore -` SHALL
+read all of stdin, then act exactly as `restore <file>` does on it, every refusal included,
+and SHALL refuse an empty stdin or input that is not a complete SQLite database with exit 1,
+the database unchanged.
 
 #### Scenario: Round trip through pipes
 
@@ -111,14 +124,18 @@ Kohaku SHALL answer `GET /healthz` with 200, `Content-Type: application/json` an
 `{"status":"ok"}` whenever the server accepts requests (so a 200 means startup completed),
 whatever the `Host` (or none), query string and other headers; `HEAD` gets the same without
 a body. The response SHALL NOT reveal the version, build, uptime, host name, configuration,
-database state or any part of the request. Answering SHALL NOT use the database or any
-concurrency permit or budget shared with other requests, nor log the request individually.
-Other methods are answered as host-routing defines for the internal endpoints.
+database state or any part of the request. Host-routing defines how other methods are
+answered.
 
 #### Scenario: Attacker input is neither reflected nor answered with internals
 
 - **WHEN** an attacker sends `GET` or `HEAD /healthz?probe=<script>x</script>` with the main host, `Host: unknown.example` or no `Host`, plus an `X-Forwarded-For` entry and a `Cookie`, each holding a distinctive value
 - **THEN** the status is 200 with `Content-Type: application/json`, the body is exactly `{"status":"ok"}` (none for `HEAD`), and no header or body contains those values or the binary's version
+
+### Requirement: Health endpoint isolation
+
+Answering `/healthz` SHALL NOT use the database or any concurrency permit or budget shared
+with other requests, nor log the request individually.
 
 #### Scenario: Attacker floods the health endpoint
 
@@ -170,33 +187,44 @@ SIGTERM or extend the 8 s.
 ### Requirement: Log content privacy
 
 Kohaku's logs, meaning everything `serve` logs and everything any command writes to stderr,
-SHALL NOT contain at any level:
+SHALL NOT contain at any level, error text from dependencies and remote servers included:
 
 - the IP address or network prefix of anything that connects (peer, `X-Forwarded-For`);
 - email addresses, tokens, cookie or `Authorization` values, secrets or keys;
 - a request's path, query string, other header values or body content;
 - any report, note or other user-submitted text.
 
-A per-request log line SHALL identify the request only by its matched route pattern (with
-placeholders, never their values) and response status, plus opaque internal ids where
-needed. This SHALL also hold for error text from dependencies and remote servers, and no
-setting or environment variable, `RUST_LOG` included, SHALL relax it. The only exception is
-the full mail a `dev` build prints instead of sending it (mail-outbox); a build without `dev`
-has none.
-
 #### Scenario: Attacker-supplied data never reaches the log
 
 - **WHEN** at the default level and at `RUST_LOG=trace`, an attacker sends accepted, rejected and unmatched requests carrying a distinctive email address, token-like strings in path, query, `Cookie` and `Authorization`, a distinctive `X-Forwarded-For` IP and distinctive body text
 - **THEN** none of those values appears anywhere in the log, and the line for a route with a path parameter holds its pattern with the placeholder and the status
 
+### Requirement: Per-request log lines
+
+A per-request log line SHALL identify the request only by its matched route pattern (with
+placeholders, never their values) and response status, plus opaque internal ids where needed.
+
+#### Scenario: A request is logged by its route pattern
+
+- **WHEN** a client requests the public page of report 42, a route with a path parameter
+- **THEN** its log line holds the route pattern with the placeholder instead of `42` and the response status, and no other request data
+
+### Requirement: No setting relaxes log privacy
+
+No setting or environment variable, `RUST_LOG` included, SHALL relax the rules on log content
+and per-request log lines. The only exception SHALL be the full mail a `dev` build prints
+instead of sending it (mail-outbox); a build without `dev` has none.
+
+#### Scenario: Trace logging still hides mail
+
+- **WHEN** a build without `dev` runs with `RUST_LOG=trace` and delivers a mail holding a one-time code to `user@example.com`
+- **THEN** neither the address, the subject, the body nor the code appears in the log
+
 ### Requirement: Rejected requests are logged as per-minute counters
 
 `kohaku serve` SHALL NOT log rejected requests individually: it SHALL count them per reason
 and every 60 s write one line per non-zero reason holding only reason and count, then reset.
-Reasons SHALL come from a fixed built-in set, never from request data, including at least
-unknown host (421), cross-site/origin rejection (403, Fetch-Metadata/Origin check), body over
-its cap (413), multipart not accepted (415), request deadline exceeded (408), rate limit
-exceeded (429) per rate-limit class and full concurrency bound (503) per bound.
+Reasons SHALL come from a fixed built-in set, never from request data.
 
 #### Scenario: Attacker flood produces one line per reason
 
@@ -207,6 +235,18 @@ exceeded (429) per rate-limit class and full concurrency bound (503) per bound.
 
 - **WHEN** 3 requests are answered 429 in the `read` class and 2 answered 403 by the Fetch-Metadata/Origin check in one interval, 1 more `read` 429 in the next, and none in the third
 - **THEN** the first interval gives a `read` line with 3 and a cross-site line with 2, the second a `read` line with 1, the third no line
+
+### Requirement: Rejection reasons
+
+The built-in reasons SHALL include at least unknown host (421), cross-site/origin rejection
+(403, Fetch-Metadata/Origin check), body over its cap (413), multipart not accepted (415),
+request deadline exceeded (408), rate limit exceeded (429) per rate-limit class and full
+concurrency bound (503) per bound.
+
+#### Scenario: Each rejection has its own reason line
+
+- **WHEN** within one 60 s interval requests are answered 413, 415 and 408, and 429 in the `read` and in the `plus_one` rate-limit class
+- **THEN** the interval gives five lines, one each for body over its cap, multipart not accepted, request deadline exceeded, `read` rate limit and `plus_one` rate limit, each with count 1
 
 ### Requirement: Secrets are never arguments or output
 

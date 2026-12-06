@@ -5,7 +5,7 @@ Review this file on every bump (AGENTS.md: New dependency).
 
 ## Toolchain
 
-Rust **1.98.1**, pinned in `rust-toolchain.toml` with clippy, rustfmt and the targets
+Rust **1.100.1**, pinned in `rust-toolchain.toml` with clippy, rustfmt and the targets
 `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`. rustup reads the file
 directly; the Nix flake reads the same file through rust-overlay.
 
@@ -20,25 +20,28 @@ Debian/Ubuntu: `sudo apt install build-essential file`.
 
 The Nix devShell provides these from the nixpkgs revision in `flake.lock`. Outside Nix,
 install the same versions with
-`cargo install --locked just@=1.58.0 watchexec-cli@=2.5.1 cargo-deny@=0.20.2`.
+`cargo install --locked just@=1.59.0 watchexec-cli@=2.5.1 cargo-deny@=0.22.2`.
 Bump these pins together with `flake.lock`.
 
 | Tool           | Version | Why                                                                                       |
 | -------------- | ------- | ----------------------------------------------------------------------------------------- |
-| just           | 1.58.0  | Task runner (`just dev`, `just smoke`)                                                    |
+| just           | 1.59.0  | Task runner (`just dev`, `just smoke`)                                                    |
 | watchexec-cli  | 2.5.1   | Restarts the dev server on source changes (`just dev`)                                    |
-| cargo-deny     | 0.20.2  | Advisories, licenses, bans and sources in CI                                              |
+| cargo-deny     | 0.22.2  | Advisories, licenses, bans and sources in CI                                              |
 | cargo-zigbuild | 0.23.4  | Static musl builds for both architectures (CI and release, `cargo install --locked`)      |
-| zig            | 0.16.0  | Cross linker for cargo-zigbuild; CI downloads the official tarball and checks its SHA-256 |
-| OpenSpec       | 1.13.1  | Spec workflow; nixpkgs, elsewhere `npm i -g @fission-ai/openspec@1.13.1`; never in CI     |
+| zig            | 0.17.1  | Cross linker for cargo-zigbuild; CI downloads the official tarball and checks its SHA-256 |
+| OpenSpec       | 2.2.0   | Spec workflow; nixpkgs, elsewhere `npm i -g @fission-ai/openspec@2.2.0`; never in CI      |
 | sqlite         | nixpkgs | `sqlite3` shell for inspecting databases by hand                                          |
 
-zig 0.16.0 tarballs (from `https://ziglang.org/download/0.16.0/`):
+zig 0.17.1 tarballs (from `https://ziglang.org/download/0.17.1/`):
 
-- `zig-x86_64-linux-0.16.0.tar.xz`
-  SHA-256 `70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00`
-- `zig-aarch64-linux-0.16.0.tar.xz`
-  SHA-256 `ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17`
+- `zig-x86_64-linux-0.17.1.tar.xz`
+  SHA-256 `3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a`
+- `zig-aarch64-linux-0.17.1.tar.xz`
+  SHA-256 `a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795`
+
+OpenSpec's skills live in `.agents/skills/`, linked from `.claude/skills/`; after a version
+bump, `openspec update` refreshes them.
 
 ## Crates
 
@@ -118,14 +121,14 @@ is in `templates/icons/LICENSE`; `kohaku.svg` there is Kohaku's own mark.
 
 | Pin                          | Version                                                                                                                               | Why                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Base image                   | `gcr.io/distroless/static-debian13:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3`                   | Runtime image: no shell, nonroot uid 65532        |
-| Caddy                        | `caddy:2.11` (2.11.4 when pinned)                                                                                                     | TLS in `docker-compose.yml` and the smoke test    |
+| Base image                   | `gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5`                   | Runtime image: no shell, nonroot uid 65532        |
+| Caddy                        | `caddy:2.11` (2.11.9 when pinned)                                                                                                     | TLS in `docker-compose.yml` and the smoke test    |
 | Docker Engine                | 27 or newer                                                                                                                           | `enable_ipv6` networks with fixed addresses (§14) |
-| cosign                       | v3.1.3, via `sigstore/cosign-installer` v4.1.2                                                                                        | Keyless signing, Sigstore bundle as OCI referrer  |
+| cosign                       | v3.1.6, via `sigstore/cosign-installer` v4.1.4                                                                                        | Keyless signing, Sigstore bundle as OCI referrer  |
 | `actions/checkout`           | v7.0.1 `3d3c42e5aac5ba805825da76410c181273ba90b1`                                                                                     | CI and release                                    |
-| `actions/upload-artifact`    | v7.0.1 `043fb46d1a93c77aae656e7c1c64a875d1fc6a0a`                                                                                     | Binaries between jobs                             |
-| `actions/download-artifact`  | v8.0.1 `3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c`                                                                                     | Binaries between jobs                             |
+| `actions/upload-artifact`    | v7.0.2 `cf430e030ddbb5b0abf93d22962f4752f3646cd9`                                                                                     | Binaries between jobs                             |
+| `actions/download-artifact`  | v8.0.2 `9000827ccba6bdab643e8b6fd33ac0654aef8333`                                                                                     | Binaries between jobs                             |
 | `docker/setup-buildx-action` | v4.4.1 `f87e5991a6d7451dcb8d9637bfbc97413f497069`                                                                                     | Multi-arch index with provenance                  |
-| `sigstore/cosign-installer`  | v4.1.2 `6f9f17788090df1f26f669e9d70d6ae9567deba6`                                                                                     | Installs cosign                                   |
+| `sigstore/cosign-installer`  | v4.1.4 `881c63bd87e38389154debd8331404ce7ca8a3ab`                                                                                     | Installs cosign                                   |
 | actionlint                   | `rhysd/actionlint:1.7.12` (Docker)                                                                                                    | Workflow lint, by hand                            |
-| Playwright                   | `mcr.microsoft.com/playwright/python:v1.55.0-noble@sha256:640d578a…` and the client wheels hashed in `scripts/shots-requirements.txt` | Chromium for `just shots` visual review           |
+| Playwright                   | `mcr.microsoft.com/playwright/python:v1.65.3-noble@sha256:480ed466…` and the client wheels hashed in `scripts/shots-requirements.txt` | Chromium for `just shots` visual review           |

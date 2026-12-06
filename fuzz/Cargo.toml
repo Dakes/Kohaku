@@ -11,11 +11,11 @@ publish = false
 cargo-fuzz = true
 
 [dependencies]
-libfuzzer-sys = "0.4.10"
+libfuzzer-sys = "0.4.13"
 kohaku = { path = ".." }
 # The multipart target drives the router as the tests do.
 axum = { version = "0.8.9", default-features = false }
-tokio = { version = "1.53.1", default-features = false, features = ["rt-multi-thread"] }
+tokio = { version = "1.54.1", default-features = false, features = ["rt-multi-thread"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
 [[bin]]
