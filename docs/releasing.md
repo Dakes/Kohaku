@@ -155,8 +155,9 @@ Everything below runs on the host, not in the sandbox.
 
 1. Make sure `main` is pushed, green in CI and contains everything for the release.
 2. In the dev shell, on `main`, run `just release patch` (or `minor`, `major`):
-   - It refuses uncommitted changes, any branch but `main`, and a `main` that differs
-     from `origin/main`.
+   - It refuses uncommitted changes, any branch but `main`, a `main` that differs from
+     `origin/main`, and any `cargo deny` advisory (the release workflow checks them too,
+     and new ones appear daily).
    - It computes the new version from `Cargo.toml`, waits 5 seconds (Ctrl-C stops it
      with nothing changed), then sets the version in `Cargo.toml`, `Cargo.lock`, the
      README's `V=` and, for a new major, the image tag in `docker-compose.yml`.

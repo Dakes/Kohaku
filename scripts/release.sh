@@ -52,6 +52,8 @@ case $bump in
 esac
 new=$major.$minor.$patch
 git rev-parse --quiet --verify "refs/tags/$new" > /dev/null && fail "tag $new already exists"
+# The release workflow runs this too; advisories appear daily, so a green CI run can be stale.
+cargo deny --locked check advisories || fail "fix the advisories above (cargo update), then release"
 
 echo "release: $current -> $new, then push main and tag $new to origin"
 printf 'release: starting in'

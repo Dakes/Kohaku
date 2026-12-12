@@ -22,13 +22,13 @@ getrandom = { version = "0.4.3", default-features = false }
 hmac = { version = "0.13.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 idna_adapter = { version = "=1.1.0", default-features = false }
-lettre = { version = "0.11.25", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls", "ring", "webpki-roots"] }
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "builder", "tokio1-rustls", "ring", "webpki-roots"] }
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "server", "http1", "service"] }
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 qrcodegen = { version = "1.8.0", default-features = false }
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
-serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
-serde_json = { version = "1.0.154", default-features = false, features = ["std"] }
+serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
 sha2 = { version = "0.11.3", default-features = false }
 webp = { version = "0.3.1", default-features = false }
