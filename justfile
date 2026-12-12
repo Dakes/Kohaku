@@ -71,10 +71,12 @@ kohaku *args:
     export KOHAKU_BASE_URL=http://localhost:8080
     exec cargo run --quiet --features dev -- "$@"
 
-# Build the image `dakes/kohaku:0` (the tag docker-compose.yml runs) for amd64 or arm64
+# Build the image docker-compose.yml runs (`dakes/kohaku:<major>`) for amd64 or arm64
 image arch="amd64":
     #!/bin/sh
     set -eu
+    image=$(sed -n 's/^    image: \(dakes\/kohaku:[0-9][0-9]*\)$/\1/p' docker-compose.yml)
+    [ -n "$image" ] || { echo "no dakes/kohaku image line in docker-compose.yml" >&2; exit 1; }
     case "{{arch}}" in
         amd64) target=x86_64-unknown-linux-musl ;;
         arm64) target=aarch64-unknown-linux-musl ;;
@@ -83,7 +85,11 @@ image arch="amd64":
     cargo zigbuild --locked --release --target "$target"
     mkdir -p "dist/{{arch}}"
     cp "target/$target/release/kohaku" "dist/{{arch}}/kohaku"
-    docker buildx build --platform "linux/{{arch}}" --tag dakes/kohaku:0 --load .
+    docker buildx build --platform "linux/{{arch}}" --tag "$image" --load .
+
+# Release from main: bump the version, commit, tag and push main with the tag: just release minor
+release bump:
+    scripts/release.sh "{{bump}}"
 
 # Compose stack at https://localhost:8443 with the local image; creates .env and ./data once
 local: image

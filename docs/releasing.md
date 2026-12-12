@@ -153,27 +153,23 @@ quality**, **Advanced Security** → next to **Private vulnerability reporting**
 
 Everything below runs on the host, not in the sandbox.
 
-1. Make sure `main` is green in CI and contains everything for the release.
-2. Bump the version:
-   - Set `version = "1.2.3"` in `Cargo.toml`.
-   - Run `cargo check` to update `Cargo.lock`.
-   - Set `V=1.2.3` in the README install snippet.
-   - Commit (`Release 1.2.3`), push to `main` and wait for CI.
-3. Tag and push:
-
-   ```sh
-   git tag -a 1.2.3 -m "1.2.3"
-   git push origin 1.2.3
-   ```
-
-4. Open the **Actions** tab, then the release run for `1.2.3`. The `build` jobs run
+1. Make sure `main` is pushed, green in CI and contains everything for the release.
+2. In the dev shell, on `main`, run `just release patch` (or `minor`, `major`):
+   - It refuses uncommitted changes, any branch but `main`, and a `main` that differs
+     from `origin/main`.
+   - It computes the new version from `Cargo.toml`, waits 5 seconds (Ctrl-C stops it
+     with nothing changed), then sets the version in `Cargo.toml`, `Cargo.lock`, the
+     README's `V=` and, for a new major, the image tag in `docker-compose.yml`.
+   - It commits `Release 1.2.3`, creates the tag `1.2.3` and pushes `main` and the tag
+     in one atomic push, which starts the release workflow.
+3. Open the **Actions** tab, then the release run for `1.2.3`. The `build` jobs run
    first. `publish` then shows as waiting for review.
    - Check that the run is for the tag and commit you just pushed.
    - Select **Review deployments**, tick `release`, optionally add a comment, then
      select **Approve and deploy**.
-5. When `publish` finishes, check that Docker Hub lists `1.2.3`, `1.2`, `1` and `latest`
+4. When `publish` finishes, check that Docker Hub lists `1.2.3`, `1.2`, `1` and `latest`
    for the same digest, then verify the signature (below).
-6. Write the release notes: **Releases** → **Draft a new release** → choose tag `1.2.3`.
+5. Write the release notes: **Releases** → **Draft a new release** → choose tag `1.2.3`.
    Call out any change to `docker-compose.yml`, `Caddyfile` or `.env.example`, because
    `docker compose pull` never updates those files for users.
 

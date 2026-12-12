@@ -7,11 +7,6 @@ game mods. Each project gets a public report form, a public list of known bugs w
 a permanent **Fixed** section, and a JSON API for in-app reporting. Reporters never
 need an account.
 
-> **Status: in design.** Nothing is runnable yet. The validated design is in
-> [docs/plans/2026-09-23-kohaku-design.md](docs/plans/2026-09-23-kohaku-design.md);
-> implementation proceeds as [OpenSpec](https://github.com/Fission-AI/OpenSpec)
-> changes under [openspec/](openspec/).
-
 ## Features
 
 - **Public, moderated reports.** New reports stay private until a maintainer approves
@@ -58,7 +53,7 @@ Found a vulnerability? Please report it privately via
 [GitHub security advisories](https://github.com/Dakes/Kohaku/security/advisories/new),
 not as a public issue.
 
-## Deployment (planned)
+## Deployment
 
 Kohaku ships as a single static binary in a distroless Docker image (amd64 and arm64),
 published to Docker Hub as `dakes/kohaku` for every release. Everything, screenshots
@@ -91,6 +86,15 @@ server of its own. Put the SMTP password in single quotes (`KOHAKU_SMTP_PASSWORD
 so Compose takes it literally. Both secrets are visible to anyone who can run `docker
 inspect` on the host, which only root and the `docker` group can, and they control the
 host anyway.
+
+**The data folder must belong to Kohaku before the first start.** Kohaku runs as uid
+65532 without any privileges, so it cannot take over a folder Docker created. The
+`docker run … chown` line above does that, and works with rootless Docker too. To keep
+the data elsewhere, change `./data` in the volume line of `docker-compose.yml` and run
+the same line with your folder in place of `$PWD/data`. If the step was skipped, Kohaku
+exits with `cannot lock /data/kohaku.lock (permission denied)`. On the host the folder
+then shows a foreign owner (65532, or a subordinate uid with rootless Docker) and needs
+root to read.
 
 `admin create` prints a single-use setup link, valid for one hour. Open it to set your
 password and enroll two-factor authentication; no password ever goes on the command
