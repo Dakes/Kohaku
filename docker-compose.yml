@@ -6,7 +6,7 @@
 services:
   kohaku:
     # The major version this file ships with: `pull` brings fixes, never a new major.
-    image: dakes/kohaku:0
+    image: dakes/kohaku:1
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
