@@ -26,7 +26,7 @@ lettre = { version = "0.11.26", default-features = false, features = ["smtp-tran
 hyper-util = { version = "0.1.21", default-features = false, features = ["tokio", "server", "http1", "service"] }
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 qrcodegen = { version = "1.8.0", default-features = false }
-rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"] }
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 serde = { version = "1.0.230", default-features = false, features = ["std", "derive"] }
 serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
 sha1 = { version = "0.11.0", default-features = false }
